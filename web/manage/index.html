@@ -3,12 +3,19 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>语录档案 · 管理</title>
+  <title>语录档案 · TERRA LAB</title>
   <link rel="stylesheet" href="./style.css" />
+  <link rel="stylesheet" href="./style.terra.css" />
 </head>
 <body>
   <aside class="rail" aria-label="模块导航">
-    <div class="rail-logo" title="quote_collocter">语</div>
+    <div class="rail-logo" title="语录收集器">
+      <div class="rail-brand-box">
+        <span class="rail-brand-kicker"><i class="rail-brand-sq" aria-hidden="true"></i>ARCHIVE INDEX</span>
+        <span class="rail-brand-main">语录收集器</span>
+        <span class="rail-brand-meta"><span>MODULES</span><b>01–07</b></span>
+      </div>
+    </div>
     <nav class="rail-nav">
       <button id="rail-archive" class="rail-item active" data-module="archive" type="button">
         <span class="num">01</span><span class="cn">语录库</span><span class="en">Archive</span>
@@ -34,23 +41,42 @@
     </nav>
     <div class="rail-foot">
       <button id="btn-refresh" class="rail-btn" type="button">刷新数据</button>
-      <span class="rail-meta">Q.C. / Node 01</span>
+      <span class="rail-meta">Q.C. / NODE 01</span>
     </div>
   </aside>
 
   <div class="shell">
     <header class="topbar">
       <div class="brand">
+        <div class="terra-hex-cluster" aria-hidden="true">
+          <span class="hx-outline"></span>
+          <span class="hx-black"></span>
+          <span class="hx-lime-top"></span>
+          <span class="hx-lime-bot"></span>
+          <span class="hx-dot-a"></span>
+          <span class="hx-dot-b"></span>
+        </div>
         <span class="logo">语</span>
-        <div>
-          <h1>语录档案</h1>
-          <span class="en-line">Quote Archive · Terra Node</span>
+        <div class="terra-hero-frame">
+          <span class="terra-kicker">TITLE · ARCHIVE SYSTEM</span>
+          <div class="terra-title-lockup">
+            <h1>语录档案</h1>
+            <span class="terra-stamp">INVESTIGATED</span>
+            <span class="en-line">QUOTE ARCHIVE · TERRA NODE</span>
+          </div>
           <p id="subtitle" class="muted">正在连接…</p>
         </div>
       </div>
       <div class="top-actions">
         <span id="badge-thumb" class="badge hidden">缩略图：可用</span>
         <span id="badge-total" class="badge">0 张</span>
+        <div class="terra-lab-sign" aria-hidden="true">
+          <div class="terra-lab-sign-text">
+            <strong>TERRA LAB</strong>
+            <span>QUOTE ARCHIVE</span>
+          </div>
+          <span class="terra-lab-monolith"></span>
+        </div>
       </div>
     </header>
 

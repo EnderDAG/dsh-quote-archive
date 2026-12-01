@@ -2181,6 +2181,7 @@
           .map((entry) => {
             const confidence = Math.round((Number(entry.confidence) || 0) * 100);
             const meta = [entry.source || 'alias', confidence + '%'];
+            if (Number(entry.count) > 0) meta.push(entry.count + '次');
             if (entry.group_id) meta.push('群 ' + entry.group_id);
             return chip(entry.name, meta.join(' · '));
           })
@@ -4169,20 +4170,100 @@
   }
 
   // ---------------------------------------------------------------- //
-  // 人物关系星图（v0.18.0）：俗名 / 群昵称 / 投稿人如何指向同一个人
+  // 人物关系星图（v0.18.0 + Terra Lab 天体仪蓝图视觉重构）
   // ---------------------------------------------------------------- //
 
-  const STAR_COLORS = {
-    person: '#111111',
-    manual: '#d0e516',
-    learned: '#c9971c',
-    merge: '#9a948a',
-    nickname: '#fffcf5',
-    ink: '#111111',
-    line: '#ded8cd',
-    label: '#3e3c3d',
-  };
-  const STAR_LABEL_LIMIT = 12;
+  const STAR_LABEL_LIMIT = 18;
+  const STAR_FONT_SANS = '"Microsoft YaHei UI", "PingFang SC", "Noto Sans SC", system-ui, sans-serif';
+  const STAR_FONT_SERIF = '"Songti SC", "SimSun", Georgia, serif';
+  const STAR_FONT_MONO = 'Consolas, "JetBrains Mono", "SFMono-Regular", ui-monospace, monospace';
+
+  function starIsDark() {
+    return document.documentElement.getAttribute('data-theme') === 'dark';
+  }
+
+  function starPalette() {
+    if (starIsDark()) {
+      return {
+        dark: true,
+        bg: '#131512',
+        bgGlow: 'rgba(200, 236, 62, 0.13)',
+        bgGlowCenter: 'rgba(200, 236, 62, 0.08)',
+        grid: 'rgba(241, 239, 231, 0.045)',
+        diag: 'rgba(200, 236, 62, 0.16)',
+        axis: 'rgba(241, 239, 231, 0.11)',
+        orbit: 'rgba(241, 239, 231, 0.20)',
+        orbitSoft: 'rgba(241, 239, 231, 0.09)',
+        orbitText: 'rgba(241, 239, 231, 0.36)',
+        personFill: '#1c1e19',
+        personRing: '#d2f24a',
+        personInner: 'rgba(241, 239, 231, 0.22)',
+        personText: '#f6f4ec',
+        personSub: '#d2f24a',
+        manual: '#d2f24a',
+        learned: '#e4b247',
+        merge: '#9a968c',
+        nickname: '#1b1d19',
+        nicknameDot: '#e6e3d8',
+        ink: '#f1efe7',
+        muted: '#9a978c',
+        edgeManual: 'rgba(210, 242, 74, 0.62)',
+        edgeLearned: 'rgba(228, 178, 71, 0.56)',
+        edgeMerge: 'rgba(182, 178, 168, 0.45)',
+        edgeNickname: 'rgba(241, 239, 231, 0.26)',
+        edgeDim: 'rgba(241, 239, 231, 0.06)',
+        edgeFocus: '#d2f24a',
+        edgeGlow: 'rgba(210, 242, 74, 0.34)',
+        pillBg: 'rgba(22, 24, 20, 0.90)',
+        pillBorder: 'rgba(241, 239, 231, 0.18)',
+        pillText: '#eceae0',
+        pillActiveBg: '#d2f24a',
+        pillActiveBorder: '#f6f4ec',
+        pillActiveText: '#111111',
+        hudText: 'rgba(241, 239, 231, 0.44)',
+        hudAccent: '#d2f24a',
+      };
+    }
+    return {
+      dark: false,
+      bg: '#f8f6ef',
+      bgGlow: 'rgba(196, 234, 54, 0.24)',
+      bgGlowCenter: 'rgba(196, 234, 54, 0.14)',
+      grid: 'rgba(17, 17, 17, 0.042)',
+      diag: 'rgba(176, 212, 42, 0.32)',
+      axis: 'rgba(17, 17, 17, 0.10)',
+      orbit: 'rgba(17, 17, 17, 0.18)',
+      orbitSoft: 'rgba(17, 17, 17, 0.085)',
+      orbitText: 'rgba(17, 17, 17, 0.34)',
+      personFill: '#141513',
+      personRing: '#c8ec3e',
+      personInner: 'rgba(248, 246, 239, 0.24)',
+      personText: '#fbfaf6',
+      personSub: '#c8ec3e',
+      manual: '#c8ec3e',
+      learned: '#d9a434',
+      merge: '#8d8980',
+      nickname: '#fbfaf6',
+      nicknameDot: '#141513',
+      ink: '#141513',
+      muted: '#6c6a63',
+      edgeManual: 'rgba(20, 21, 19, 0.56)',
+      edgeLearned: 'rgba(178, 128, 24, 0.52)',
+      edgeMerge: 'rgba(116, 112, 104, 0.46)',
+      edgeNickname: 'rgba(20, 21, 19, 0.22)',
+      edgeDim: 'rgba(20, 21, 19, 0.055)',
+      edgeFocus: '#141513',
+      edgeGlow: 'rgba(200, 236, 62, 0.62)',
+      pillBg: 'rgba(251, 250, 246, 0.92)',
+      pillBorder: 'rgba(17, 17, 17, 0.16)',
+      pillText: '#1a1b18',
+      pillActiveBg: '#141513',
+      pillActiveBorder: '#c8ec3e',
+      pillActiveText: '#fbfaf6',
+      hudText: 'rgba(17, 17, 17, 0.44)',
+      hudAccent: '#141513',
+    };
+  }
 
   function starKindLabel(node) {
     if (!node) return '';
@@ -4196,11 +4277,12 @@
     return '群昵称';
   }
 
-  function starNodeColor(node) {
-    if (!node) return STAR_COLORS.ink;
-    if (node.kind === 'person') return STAR_COLORS.person;
-    if (node.kind === 'alias') return STAR_COLORS[node.source] || STAR_COLORS.merge;
-    return STAR_COLORS.nickname;
+  function starNodeColor(node, pal) {
+    const p = pal || starPalette();
+    if (!node) return p.ink;
+    if (node.kind === 'person') return p.personFill;
+    if (node.kind === 'alias') return p[node.source] || p.merge;
+    return p.nickname;
   }
 
   function starClip(value, limit) {
@@ -4208,9 +4290,62 @@
     return text.length > limit ? text.slice(0, limit - 1) + '…' : text;
   }
 
+  function drawStarHex(ctx, x, y, r) {
+    ctx.beginPath();
+    for (let i = 0; i < 6; i += 1) {
+      const a = (Math.PI / 3) * i - Math.PI / 2;
+      const px = x + Math.cos(a) * r;
+      const py = y + Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+  }
+
+  function drawStarDiamond(ctx, x, y, r) {
+    const d = r * 1.18;
+    ctx.beginPath();
+    ctx.moveTo(x, y - d);
+    ctx.lineTo(x + d, y);
+    ctx.lineTo(x, y + d);
+    ctx.lineTo(x - d, y);
+    ctx.closePath();
+  }
+
+  function drawStarOctagon(ctx, x, y, r) {
+    const k = r * 0.46;
+    const d = r * 1.04;
+    ctx.beginPath();
+    ctx.moveTo(x - k, y - d);
+    ctx.lineTo(x + k, y - d);
+    ctx.lineTo(x + d, y - k);
+    ctx.lineTo(x + d, y + k);
+    ctx.lineTo(x + k, y + d);
+    ctx.lineTo(x - k, y + d);
+    ctx.lineTo(x - d, y + k);
+    ctx.lineTo(x - d, y - k);
+    ctx.closePath();
+  }
+
+  function drawStarRoundedRect(ctx, x, y, w, h, rad) {
+    const r = Math.min(rad, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+  }
+
   async function openStarMap(personId) {
     closeOtherSheets('people');
     state.star.open = true;
+    state.star.selected = null;
     el('star-modal').classList.remove('hidden');
     el('star-status').textContent = '正在读取人物关系…';
     try {
@@ -4225,6 +4360,7 @@
   function closeStar() {
     state.star.open = false;
     state.star.hover = null;
+    state.star.selected = null;
     state.star.dragging = false;
     el('star-modal').classList.add('hidden');
     el('star-tooltip').classList.add('hidden');
@@ -4279,6 +4415,7 @@
     });
     state.star.data = data;
     state.star.hover = null;
+    state.star.selected = null;
     state.star.view = { scale: 1, x: 0, y: 0 };
     renderStarStatus(data);
     layoutStar(data);
@@ -4329,6 +4466,7 @@
       aliases.forEach((entry) => {
         const confidence = Math.round((Number(entry.confidence) || 0) * 100);
         const meta = [entry.source || 'alias', confidence + '%'];
+        if (Number(entry.count) > 0) meta.push(entry.count + '次');
         if (entry.group_id) meta.push('群 ' + entry.group_id);
         aliasSection.appendChild(starListRow(entry.name, meta.join(' · ')));
       });
@@ -4355,14 +4493,30 @@
     box.appendChild(scroll);
   }
 
+  function syncStarListActive(label) {
+    const wanted = label == null ? '' : String(label);
+    const rows = el('star-detail').querySelectorAll('.star-list-item');
+    rows.forEach((row) => {
+      const hit = Boolean(wanted) && row.dataset.label === wanted;
+      row.classList.toggle('active', hit);
+      if (hit && row.scrollIntoView) {
+        row.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      }
+    });
+  }
+
   function focusStarNodeByLabel(label) {
     const wanted = String(label || '');
     const nodes = (state.star.data && state.star.data.nodes) || [];
     const node = nodes.find((item) => item.kind !== 'person' && item.label === wanted);
     if (!node) return;
-    state.star.hover = node;
-    const rows = el('star-detail').querySelectorAll('.star-list-item');
-    rows.forEach((row) => row.classList.toggle('active', row.dataset.label === wanted));
+    if (state.star.selected === node.id) {
+      state.star.selected = null;
+      syncStarListActive('');
+    } else {
+      state.star.selected = node.id;
+      syncStarListActive(wanted);
+    }
     drawStar();
   }
 
@@ -4370,6 +4524,16 @@
     const edges = (data && data.edges) || [];
     const edge = edges.find((item) => item.from === nodeId);
     return edge ? Math.max(0.1, Math.min(1, Number(edge.weight) || 0.2)) : 0.2;
+  }
+
+  function starSourceOrder(node) {
+    if (node.kind === 'alias') {
+      if (node.source === 'manual') return 0;
+      if (node.source === 'learned') return 1;
+      if (node.source === 'merge') return 2;
+      return 3;
+    }
+    return 4;
   }
 
   function layoutStar(data) {
@@ -4383,33 +4547,100 @@
     const spokes = nodes.filter((node) => node.kind !== 'person');
     const cx = width / 2;
     const cy = height / 2;
+    const centreR = 46;
     const layout = {
-      centre: centre ? { ...centre, x: cx, y: cy, r: 46 } : null,
+      centre: centre ? { ...centre, x: cx, y: cy, r: centreR } : null,
       nodes: [],
+      orbits: [],
     };
-    const maxRadius = Math.min(width, height) / 2 - 88;
-    const minRadius = Math.min(96, Math.max(56, maxRadius * 0.44));
+    const maxRadius = Math.max(126, Math.min(width, height) / 2 - 76);
+    const minRadius = Math.max(centreR + 58, Math.min(118, maxRadius * 0.54));
     const count = spokes.length;
-    // Dense maps spill onto concentric rings so hundreds of names stay reachable by zooming.
-    const rings = Math.max(1, Math.min(7, Math.ceil(count / 26)));
-    const perRing = Math.ceil(count / rings);
-    const baseSize = count > 80 ? 4.5 : count > 40 ? 6 : 9;
-    spokes.forEach((node, index) => {
-      const ringIndex = Math.min(rings - 1, Math.floor(index / Math.max(1, perRing)));
-      const slot = index - ringIndex * perRing;
-      const slotCount = Math.max(1, Math.min(perRing, count - ringIndex * perRing));
-      const ringOffset = ringIndex % 2 === 0 ? 0 : Math.PI / Math.max(1, slotCount);
-      const angle = (Math.PI * 2 * slot) / slotCount + ringOffset - Math.PI / 2;
-      const progress = rings === 1 ? 1 : (ringIndex + 1) / rings;
-      const radius = Math.max(minRadius * 0.7, minRadius + (maxRadius - minRadius) * progress);
-      const weight = starEdgeWeight(data, node.id);
-      layout.nodes.push({
-        ...node,
-        x: cx + Math.cos(angle) * radius,
-        y: cy + Math.sin(angle) * radius,
-        r: baseSize + (baseSize > 8 ? 13 : 4) * weight,
+
+    const aliasSpokes = spokes
+      .filter((node) => node.kind === 'alias')
+      .sort((a, b) => starSourceOrder(a) - starSourceOrder(b) || starEdgeWeight(data, b.id) - starEdgeWeight(data, a.id));
+    const nickSpokes = spokes
+      .filter((node) => node.kind !== 'alias')
+      .sort((a, b) => starEdgeWeight(data, b.id) - starEdgeWeight(data, a.id));
+
+    if (count > 0 && count <= 28 && aliasSpokes.length > 0 && nickSpokes.length > 0) {
+      const innerR = Math.max(centreR + 68, maxRadius * 0.57);
+      const outerR = maxRadius;
+      layout.orbits.push({ r: innerR, label: 'ORBIT 01 · ALIAS', dashed: false });
+      layout.orbits.push({ r: outerR, label: 'ORBIT 02 · NICKNAME', dashed: true });
+
+      const innerStart = -Math.PI / 2 - Math.PI / 10;
+      aliasSpokes.forEach((node, idx) => {
+        const angle = innerStart + (Math.PI * 2 * idx) / aliasSpokes.length;
+        const weight = starEdgeWeight(data, node.id);
+        const radius = innerR - (weight - 0.5) * 14;
+        const base = node.source === 'manual' ? 10.5 : 9;
+        layout.nodes.push({
+          ...node,
+          angle,
+          weight,
+          orbitR: innerR,
+          x: cx + Math.cos(angle) * radius,
+          y: cy + Math.sin(angle) * radius,
+          r: base + 5 * weight,
+        });
       });
-    });
+
+      const outerStart = innerStart + Math.PI / Math.max(2, nickSpokes.length);
+      nickSpokes.forEach((node, idx) => {
+        const angle = outerStart + (Math.PI * 2 * idx) / nickSpokes.length;
+        const weight = starEdgeWeight(data, node.id);
+        const radius = outerR - (weight - 0.5) * 16;
+        layout.nodes.push({
+          ...node,
+          angle,
+          weight,
+          orbitR: outerR,
+          x: cx + Math.cos(angle) * radius,
+          y: cy + Math.sin(angle) * radius,
+          r: 7.5 + 4.5 * weight,
+        });
+      });
+    } else {
+      const ordered = [...aliasSpokes, ...nickSpokes];
+      const rings = Math.max(1, Math.min(6, Math.ceil(count / 20)));
+      const perRing = Math.ceil(count / rings);
+      const baseSize = count > 80 ? 4.8 : count > 40 ? 6.4 : 8.8;
+      if (rings === 1) {
+        const singleR = maxRadius * 0.88;
+        layout.orbits.push({ r: singleR * 0.56, label: '', dashed: true });
+        layout.orbits.push({ r: singleR, label: 'ORBIT 01', dashed: false });
+      } else {
+        for (let rIdx = 0; rIdx < rings; rIdx += 1) {
+          const progress = (rIdx + 1) / rings;
+          const orbitR = minRadius + (maxRadius - minRadius) * progress;
+          layout.orbits.push({
+            r: orbitR,
+            label: rIdx === 0 || rIdx === rings - 1 ? 'ORBIT 0' + (rIdx + 1) : '',
+            dashed: rIdx % 2 === 1,
+          });
+        }
+      }
+      ordered.forEach((node, index) => {
+        const ringIndex = Math.min(rings - 1, Math.floor(index / Math.max(1, perRing)));
+        const slot = index - ringIndex * perRing;
+        const slotCount = Math.max(1, Math.min(perRing, count - ringIndex * perRing));
+        const ringOffset = ringIndex % 2 === 0 ? 0 : Math.PI / Math.max(1, slotCount);
+        const angle = (Math.PI * 2 * slot) / slotCount + ringOffset - Math.PI / 2;
+        const orbitR = rings === 1 ? maxRadius * 0.88 : layout.orbits[ringIndex].r;
+        const weight = starEdgeWeight(data, node.id);
+        layout.nodes.push({
+          ...node,
+          angle,
+          weight,
+          orbitR,
+          x: cx + Math.cos(angle) * orbitR,
+          y: cy + Math.sin(angle) * orbitR,
+          r: baseSize + (baseSize > 8 ? 5.5 : 3.2) * weight,
+        });
+      });
+    }
     state.star.layout = layout;
   }
 
@@ -4436,12 +4667,394 @@
     const all = [];
     if (layout.centre) all.push(layout.centre);
     layout.nodes.forEach((node) => all.push(node));
-    for (const node of all) {
+    for (let i = all.length - 1; i >= 0; i -= 1) {
+      const node = all[i];
       const dx = node.x - point.x;
       const dy = node.y - point.y;
-      if (Math.hypot(dx, dy) <= node.r + 6) return { node, point };
+      if (Math.hypot(dx, dy) <= node.r + 7) return { node, point };
     }
     return null;
+  }
+
+  function drawStarBackdrop(ctx, w, h, pal) {
+    ctx.fillStyle = pal.bg;
+    ctx.fillRect(0, 0, w, h);
+
+    // Top-right Terra Lab chartreuse exhibition mist.
+    const mist = ctx.createRadialGradient(w * 0.86, h * 0.12, 12, w * 0.86, h * 0.12, Math.max(w, h) * 0.56);
+    mist.addColorStop(0, pal.bgGlow);
+    mist.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = mist;
+    ctx.fillRect(0, 0, w, h);
+
+    // Fine engineering blueprint dot grid.
+    const step = 32;
+    ctx.fillStyle = pal.grid;
+    for (let x = step; x < w; x += step) {
+      for (let y = step; y < h; y += step) {
+        ctx.fillRect(x - 0.75, y - 0.75, 1.5, 1.5);
+      }
+    }
+
+    // Slanted pale-lime architectural partition hairlines (Terra Lab ref 1 & 2).
+    ctx.save();
+    ctx.strokeStyle = pal.diag;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(w * 0.18, 0);
+    ctx.lineTo(w * 0.25, h);
+    ctx.moveTo(w * 0.18 + 7, 0);
+    ctx.lineTo(w * 0.25 + 7, h);
+    ctx.moveTo(0, h * 0.78);
+    ctx.lineTo(w, h * 0.62);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawStarAstrolabe(ctx, centre, layout, pal) {
+    const cx = centre.x;
+    const cy = centre.y;
+    const outerR = layout.orbits.length
+      ? layout.orbits[layout.orbits.length - 1].r
+      : 180;
+    const reticleR = outerR + 26;
+
+    ctx.save();
+
+    // Subtle chartreuse ambient aura around center identity.
+    const aura = ctx.createRadialGradient(cx, cy, centre.r * 0.4, cx, cy, outerR * 0.72);
+    aura.addColorStop(0, pal.bgGlowCenter);
+    aura.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(cx, cy, outerR * 0.72, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Crosshair axes (0/90/180/270 deg).
+    ctx.strokeStyle = pal.axis;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 6]);
+    ctx.beginPath();
+    ctx.moveTo(cx - reticleR - 22, cy);
+    ctx.lineTo(cx + reticleR + 22, cy);
+    ctx.moveTo(cx, cy - reticleR - 22);
+    ctx.lineTo(cx, cy + reticleR + 22);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Concentric blueprint orbits.
+    layout.orbits.forEach((orbit) => {
+      ctx.beginPath();
+      ctx.arc(cx, cy, orbit.r, 0, Math.PI * 2);
+      ctx.strokeStyle = orbit.dashed ? pal.orbitSoft : pal.orbit;
+      ctx.lineWidth = orbit.dashed ? 1 : 1.15;
+      ctx.setLineDash(orbit.dashed ? [5, 5] : []);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      if (orbit.label) {
+        const candidates = [-Math.PI * 0.32, -Math.PI * 0.68, Math.PI * 0.68, Math.PI * 0.32];
+        let bestAngle = candidates[0];
+        let bestDist = -1;
+        candidates.forEach((cand) => {
+          const lx = cx + Math.cos(cand) * (orbit.r + 8);
+          const ly = cy + Math.sin(cand) * (orbit.r + 8);
+          let nearest = Infinity;
+          layout.nodes.forEach((n) => {
+            const d = Math.hypot(n.x - lx, n.y - ly);
+            if (d < nearest) nearest = d;
+          });
+          if (nearest > bestDist) {
+            bestDist = nearest;
+            bestAngle = cand;
+          }
+        });
+        const lx = cx + Math.cos(bestAngle) * (orbit.r + 8);
+        const ly = cy + Math.sin(bestAngle) * (orbit.r + 8);
+        ctx.font = '600 9px ' + STAR_FONT_MONO;
+        ctx.fillStyle = pal.orbitText;
+        ctx.textAlign = Math.cos(bestAngle) >= 0 ? 'left' : 'right';
+        ctx.textBaseline = Math.sin(bestAngle) < 0 ? 'bottom' : 'top';
+        ctx.fillText(orbit.label, lx, ly);
+      }
+    });
+
+    // Outer technical degree ring with 24 ticks + cardinal bearings.
+    ctx.beginPath();
+    ctx.arc(cx, cy, reticleR, 0, Math.PI * 2);
+    ctx.strokeStyle = pal.orbitSoft;
+    ctx.lineWidth = 0.9;
+    ctx.setLineDash([2, 6]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    for (let i = 0; i < 24; i += 1) {
+      const a = (Math.PI * 2 * i) / 24 - Math.PI / 2;
+      const major = i % 6 === 0;
+      const r0 = reticleR - (major ? 6 : 3);
+      const r1 = reticleR + (major ? 5 : 2);
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
+      ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+      ctx.strokeStyle = major ? pal.orbit : pal.orbitSoft;
+      ctx.lineWidth = major ? 1.2 : 0.8;
+      ctx.stroke();
+    }
+
+    // Subtle serif blueprint figure caption (ref 2).
+    ctx.font = 'italic 11.5px ' + STAR_FONT_SERIF;
+    ctx.fillStyle = pal.orbitText;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText('Fig. 02  Identity Astrolabe', cx + reticleR * 0.56, cy + reticleR * 0.78);
+
+    ctx.restore();
+  }
+
+  function drawStarSpokeNode(ctx, node, pal, isFocused, isDim) {
+    const color = starNodeColor(node, pal);
+    ctx.save();
+    ctx.globalAlpha = isDim ? 0.24 : 1;
+
+    // Focused outer calibration halo + dashed target ring.
+    if (isFocused) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(node.x, node.y, node.r + 7, 0, Math.PI * 2);
+      ctx.strokeStyle = pal.personRing;
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([4, 3]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
+    if (node.kind === 'alias' && node.source === 'manual') {
+      if (!isDim) {
+        const glow = ctx.createRadialGradient(node.x, node.y, 1, node.x, node.y, node.r * 2.1);
+        glow.addColorStop(0, pal.dark ? 'rgba(210, 242, 74, 0.36)' : 'rgba(200, 236, 62, 0.48)');
+        glow.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, node.r * 2.1, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      drawStarHex(ctx, node.x, node.y, node.r * 1.08);
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.lineWidth = isFocused ? 2.4 : 1.6;
+      ctx.strokeStyle = pal.ink;
+      ctx.stroke();
+      if (node.r >= 10) {
+        drawStarHex(ctx, node.x, node.y, node.r * 0.52);
+        ctx.strokeStyle = pal.dark ? 'rgba(17,17,17,0.55)' : 'rgba(17,17,17,0.34)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+    } else if (node.kind === 'alias' && node.source === 'learned') {
+      drawStarDiamond(ctx, node.x, node.y, node.r);
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.lineWidth = isFocused ? 2.4 : 1.5;
+      ctx.strokeStyle = pal.ink;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(node.x, node.y, Math.max(1.8, node.r * 0.24), 0, Math.PI * 2);
+      ctx.fillStyle = pal.dark ? '#141513' : '#fbfaf6';
+      ctx.fill();
+    } else if (node.kind === 'alias') {
+      drawStarOctagon(ctx, node.x, node.y, node.r);
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.lineWidth = isFocused ? 2.4 : 1.5;
+      ctx.strokeStyle = pal.ink;
+      ctx.stroke();
+    } else {
+      // Nickname: clean archival target ring + center dot.
+      ctx.beginPath();
+      ctx.arc(node.x, node.y, node.r, 0, Math.PI * 2);
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.lineWidth = isFocused ? 2.6 : 1.7;
+      ctx.strokeStyle = isFocused ? pal.personRing : pal.ink;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(node.x, node.y, Math.max(2.2, node.r * 0.34), 0, Math.PI * 2);
+      ctx.fillStyle = isFocused ? pal.personRing : pal.nicknameDot;
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
+  function drawStarCentre(ctx, centre, pal, stats) {
+    const cx = centre.x;
+    const cy = centre.y;
+    const r = centre.r;
+
+    ctx.save();
+
+    // Outer technical compass ring.
+    ctx.beginPath();
+    ctx.arc(cx, cy, r + 11, 0, Math.PI * 2);
+    ctx.strokeStyle = pal.orbit;
+    ctx.lineWidth = 1.1;
+    ctx.setLineDash([8, 5]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Four cardinal tick brackets around core.
+    for (let i = 0; i < 4; i += 1) {
+      const a = (Math.PI / 2) * i;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * (r + 7), cy + Math.sin(a) * (r + 7));
+      ctx.lineTo(cx + Math.cos(a) * (r + 16), cy + Math.sin(a) * (r + 16));
+      ctx.strokeStyle = pal.personRing;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    // Core shadow.
+    ctx.shadowColor = pal.dark ? 'rgba(0, 0, 0, 0.55)' : 'rgba(17, 17, 17, 0.18)';
+    ctx.shadowBlur = 18;
+    ctx.shadowOffsetY = 6;
+
+    // Obsidian core body.
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fillStyle = pal.personFill;
+    ctx.fill();
+
+    ctx.shadowColor = 'transparent';
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetY = 0;
+
+    // Luminous chartreuse rim.
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = pal.personRing;
+    ctx.stroke();
+
+    // Fine inner archival hairline.
+    ctx.beginPath();
+    ctx.arc(cx, cy, r - 6, 0, Math.PI * 2);
+    ctx.strokeStyle = pal.personInner;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // Center name + micro count tag.
+    const label = starClip(centre.label, 8);
+    const fontSize = label.length >= 6 ? 12.5 : 14.5;
+    ctx.fillStyle = pal.personText;
+    ctx.font = '700 ' + fontSize + 'px ' + STAR_FONT_SANS;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const quoteCount = stats && Number(stats.quotes);
+    if (quoteCount) {
+      ctx.fillText(label, cx, cy - 5);
+      ctx.fillStyle = pal.personSub;
+      ctx.font = '700 9px ' + STAR_FONT_MONO;
+      ctx.fillText(quoteCount + ' QUOTES', cx, cy + 12);
+    } else {
+      ctx.fillText(label, cx, cy);
+    }
+
+    ctx.restore();
+  }
+
+  function drawStarLabelPill(ctx, node, centre, pal, isActive, isDim, placedBoxes) {
+    const text = starClip(node.label, 12);
+    ctx.save();
+    ctx.font = (isActive ? '700 12px ' : '600 11.5px ') + STAR_FONT_SANS;
+    const textW = ctx.measureText(text).width;
+    const padX = 8;
+    const dotSpace = 11;
+    const bw = textW + padX * 2 + dotSpace;
+    const bh = 22;
+    const angle = typeof node.angle === 'number'
+      ? node.angle
+      : Math.atan2(node.y - centre.y, node.x - centre.x);
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    const gap = node.r + 10;
+
+    let bx;
+    let by;
+    if (Math.abs(cos) < 0.34) {
+      bx = node.x - bw / 2;
+      by = sin < 0 ? node.y - gap - bh : node.y + gap;
+    } else if (cos >= 0) {
+      bx = node.x + gap;
+      by = node.y - bh / 2 + sin * 4;
+    } else {
+      bx = node.x - gap - bw;
+      by = node.y - bh / 2 + sin * 4;
+    }
+
+    const box = { x1: bx - 3, y1: by - 3, x2: bx + bw + 3, y2: by + bh + 3 };
+    if (!isActive && placedBoxes) {
+      const collides = placedBoxes.some(
+        (b) => !(box.x2 < b.x1 || box.x1 > b.x2 || box.y2 < b.y1 || box.y1 > b.y2)
+      );
+      if (collides) {
+        ctx.restore();
+        return false;
+      }
+    }
+    if (placedBoxes) placedBoxes.push(box);
+
+    ctx.globalAlpha = isDim ? 0.28 : 1;
+    drawStarRoundedRect(ctx, bx, by, bw, bh, 2);
+    ctx.fillStyle = isActive ? pal.pillActiveBg : pal.pillBg;
+    ctx.fill();
+    ctx.lineWidth = isActive ? 1.4 : 1;
+    ctx.strokeStyle = isActive ? pal.pillActiveBorder : pal.pillBorder;
+    ctx.stroke();
+
+    // Small kind color indicator pip on the left of the pill.
+    const pipColor = node.kind === 'alias'
+      ? (pal[node.source] || pal.merge)
+      : (isActive ? pal.personRing : pal.nicknameDot);
+    ctx.beginPath();
+    ctx.arc(bx + padX + 2.5, by + bh / 2, 3, 0, Math.PI * 2);
+    ctx.fillStyle = pipColor;
+    ctx.fill();
+    if (node.kind !== 'alias' && !isActive) {
+      ctx.strokeStyle = pal.ink;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = isActive ? pal.pillActiveText : pal.pillText;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, bx + padX + dotSpace, by + bh / 2 + 0.5);
+    ctx.restore();
+    return true;
+  }
+
+  function drawStarHud(ctx, w, h, pal, layout, view) {
+    ctx.save();
+    // Top-left drafting badge.
+    ctx.fillStyle = pal.hudAccent;
+    ctx.fillRect(22, 22, 6, 6);
+    ctx.font = '700 10px ' + STAR_FONT_MONO;
+    ctx.fillStyle = pal.hudText;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    const nodeCount = layout && layout.nodes ? layout.nodes.length : 0;
+    ctx.fillText('IDENTITY ASTROLABE // ' + nodeCount + ' NODES', 34, 25);
+
+    // Bottom-right scale & interaction hint.
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'bottom';
+    ctx.font = '600 10px ' + STAR_FONT_MONO;
+    ctx.fillText(
+      'SCALE ' + view.scale.toFixed(2) + '× · DRAG PAN · SCROLL ZOOM',
+      w - 22,
+      h - 18
+    );
+    ctx.restore();
   }
 
   function drawStar() {
@@ -4462,8 +5075,9 @@
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, cssWidth, cssHeight);
-    ctx.fillStyle = '#fbf5ed';
-    ctx.fillRect(0, 0, cssWidth, cssHeight);
+
+    const pal = starPalette();
+    drawStarBackdrop(ctx, cssWidth, cssHeight, pal);
 
     const view = state.star.view;
     ctx.save();
@@ -4473,77 +5087,128 @@
 
     if (!layout || !layout.centre) {
       ctx.restore();
+      drawStarHud(ctx, cssWidth, cssHeight, pal, layout, view);
       return;
     }
+
     const centre = layout.centre;
-    const hoverId = state.star.hover;
+    const activeId = state.star.hover || state.star.selected || null;
 
-    // Edges first so nodes sit on top.
-    layout.nodes.forEach((node) => {
-      const weight = starEdgeWeight(state.star.data, node.id);
-      const focused = !hoverId || hoverId === node.id || hoverId === centre.id;
-      ctx.beginPath();
-      ctx.moveTo(centre.x, centre.y);
-      ctx.lineTo(node.x, node.y);
-      ctx.lineWidth = 0.6 + 2.4 * weight;
-      ctx.strokeStyle = focused
-        ? 'rgba(17, 17, 17, ' + (0.22 + 0.5 * weight).toFixed(3) + ')'
-        : 'rgba(17, 17, 17, 0.06)';
-      ctx.stroke();
-    });
+    // 1. Blueprint astrolabe orbits & axes.
+    drawStarAstrolabe(ctx, centre, layout, pal);
 
-    // Spoke nodes.
+    // 2. Spokes / radial vectors.
     layout.nodes.forEach((node) => {
-      const focused = !hoverId || hoverId === node.id;
-      const color = starNodeColor(node);
+      const weight = typeof node.weight === 'number' ? node.weight : starEdgeWeight(state.star.data, node.id);
+      const isActiveEdge = activeId && activeId === node.id;
+      const isDim = Boolean(activeId && activeId !== node.id && activeId !== centre.id);
+
+      const angle = Math.atan2(node.y - centre.y, node.x - centre.x);
+      const sx = centre.x + Math.cos(angle) * (centre.r + 3);
+      const sy = centre.y + Math.sin(angle) * (centre.r + 3);
+      const ex = node.x - Math.cos(angle) * (node.r + 2);
+      const ey = node.y - Math.sin(angle) * (node.r + 2);
+
+      ctx.save();
+      if (isActiveEdge) {
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(ex, ey);
+        ctx.lineWidth = 6.5;
+        ctx.strokeStyle = pal.edgeGlow;
+        ctx.lineCap = 'round';
+        ctx.stroke();
+      }
+
       ctx.beginPath();
-      ctx.arc(node.x, node.y, node.r, 0, Math.PI * 2);
-      ctx.fillStyle = color;
-      ctx.globalAlpha = focused ? 1 : 0.35;
-      ctx.fill();
-      ctx.globalAlpha = 1;
-      ctx.lineWidth = 1.8;
-      ctx.setLineDash([]);
-      ctx.strokeStyle = STAR_COLORS.ink;
-      if (hoverId === node.id) {
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = STAR_COLORS.manual === color ? STAR_COLORS.ink : '#d0e516';
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(ex, ey);
+      ctx.lineCap = 'round';
+      if (node.kind === 'alias' && node.source === 'merge') {
+        ctx.setLineDash([5, 4]);
+      }
+      if (isActiveEdge) {
+        ctx.lineWidth = 2.4;
+        ctx.strokeStyle = pal.edgeFocus;
+      } else if (isDim) {
+        ctx.lineWidth = 0.8;
+        ctx.strokeStyle = pal.edgeDim;
+      } else {
+        ctx.lineWidth = 0.9 + 1.8 * weight;
+        if (node.kind === 'alias' && node.source === 'manual') ctx.strokeStyle = pal.edgeManual;
+        else if (node.kind === 'alias' && node.source === 'learned') ctx.strokeStyle = pal.edgeLearned;
+        else if (node.kind === 'alias') ctx.strokeStyle = pal.edgeMerge;
+        else ctx.strokeStyle = pal.edgeNickname;
       }
       ctx.stroke();
       ctx.setLineDash([]);
+
+      // Subtle calibration diamond at midpoint for high-confidence manual edges.
+      if (!isDim && (isActiveEdge || (node.kind === 'alias' && node.source === 'manual'))) {
+        const mx = (sx + ex) / 2;
+        const my = (sy + ey) / 2;
+        drawStarDiamond(ctx, mx, my, isActiveEdge ? 3.4 : 2.3);
+        ctx.fillStyle = isActiveEdge ? pal.personRing : pal.manual;
+        ctx.fill();
+      }
+      ctx.restore();
     });
 
-    // Centre.
-    ctx.beginPath();
-    ctx.arc(centre.x, centre.y, centre.r, 0, Math.PI * 2);
-    ctx.fillStyle = STAR_COLORS.person;
-    ctx.fill();
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = '#d0e516';
-    ctx.stroke();
-    ctx.fillStyle = '#fbf5ed';
-    ctx.font = '600 15px var(--font-sans, sans-serif)';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(starClip(centre.label, 8), centre.x, centre.y);
-
-    // Labels: the strongest spokes only — the side panel lists every name.
-    const labelled = layout.nodes
-      .sort((left, right) => starEdgeWeight(state.star.data, right.id) - starEdgeWeight(state.star.data, left.id))
-      .slice(0, STAR_LABEL_LIMIT);
-    labelled.forEach((node) => {
-      const dim = hoverId && hoverId !== node.id && hoverId !== centre.id;
-      const radius = node.r + 12;
-      const tan = (node.y - centre.y) / ((node.x - centre.x) || 0.001);
-      const below = tan >= 0;
-      ctx.font = '600 12px var(--font-sans, sans-serif)';
-      ctx.fillStyle = dim ? 'rgba(62, 60, 61, 0.35)' : STAR_COLORS.label;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = below ? 'top' : 'bottom';
-      ctx.fillText(starClip(node.label, 12), node.x, below ? node.y + radius : node.y - radius);
+    // 3. Spoke nodes (draw non-active first, active last on top).
+    let activeNode = null;
+    layout.nodes.forEach((node) => {
+      if (activeId && node.id === activeId) {
+        activeNode = node;
+        return;
+      }
+      const isDim = Boolean(activeId && activeId !== centre.id);
+      drawStarSpokeNode(ctx, node, pal, false, isDim);
     });
+    if (activeNode) {
+      drawStarSpokeNode(ctx, activeNode, pal, true, false);
+    }
+
+    // 4. Center person emblem.
+    drawStarCentre(ctx, centre, pal, state.star.data && state.star.data.stats);
+
+    // 5. Collision-aware archival pill labels.
+    const ranked = [...layout.nodes].sort((left, right) => {
+      const lOrder = starSourceOrder(left);
+      const rOrder = starSourceOrder(right);
+      const lw = typeof left.weight === 'number' ? left.weight : starEdgeWeight(state.star.data, left.id);
+      const rw = typeof right.weight === 'number' ? right.weight : starEdgeWeight(state.star.data, right.id);
+      if (rw !== lw) return rw - lw;
+      return lOrder - rOrder;
+    });
+    const placedBoxes = [
+      {
+        x1: centre.x - centre.r - 16,
+        y1: centre.y - centre.r - 16,
+        x2: centre.x + centre.r + 16,
+        y2: centre.y + centre.r + 16,
+      },
+    ];
+    // Reserve space for active node pill first so it is never hidden by neighbors.
+    if (activeNode) {
+      // We draw activeNode pill last on top, so pre-reserve only if needed by drawing regular pills with active check.
+    }
+    let drawnLabels = 0;
+    ranked.forEach((node) => {
+      if (activeNode && node.id === activeNode.id) return;
+      if (drawnLabels >= STAR_LABEL_LIMIT) return;
+      const isDim = Boolean(activeId && activeId !== node.id && activeId !== centre.id);
+      if (drawStarLabelPill(ctx, node, centre, pal, false, isDim, placedBoxes)) {
+        drawnLabels += 1;
+      }
+    });
+    if (activeNode) {
+      drawStarLabelPill(ctx, activeNode, centre, pal, true, false, null);
+    }
 
     ctx.restore();
+
+    // 6. Screen-space drafting HUD.
+    drawStarHud(ctx, cssWidth, cssHeight, pal, layout, view);
   }
 
   function showStarTooltip(hit) {
@@ -4570,14 +5235,19 @@
     tooltip.classList.remove('hidden');
     const stage = el('star-canvas').parentElement;
     const stageRect = stage.getBoundingClientRect();
-    const left = Math.max(8, Math.min(stageRect.width - 190, hit.point.px + 14));
-    const top = Math.max(8, hit.point.py + 14);
+    const left = Math.max(10, Math.min(stageRect.width - 210, hit.point.px + 16));
+    const top = Math.max(10, Math.min(stageRect.height - 110, hit.point.py + 16));
     tooltip.style.left = left + 'px';
     tooltip.style.top = top + 'px';
   }
 
   function showStarNode(node) {
-    if (!node || node.kind === 'person') return;
+    if (!node || node.kind === 'person') {
+      state.star.selected = null;
+      syncStarListActive('');
+      drawStar();
+      return;
+    }
     focusStarNodeByLabel(node.label);
   }
 
@@ -4591,18 +5261,25 @@
     el('btn-star-reload').addEventListener('click', () => loadStarMap());
     el('btn-star-reset').addEventListener('click', () => {
       state.star.view = { scale: 1, x: 0, y: 0 };
+      state.star.selected = null;
+      syncStarListActive('');
       drawStar();
     });
 
     const canvas = el('star-canvas');
+    let dragMoved = false;
     canvas.addEventListener('mousedown', (event) => {
       state.star.dragging = true;
+      dragMoved = false;
       state.star.dragAt = { x: event.clientX, y: event.clientY };
     });
     canvas.addEventListener('mousemove', (event) => {
       if (state.star.dragging && state.star.dragAt) {
-        state.star.view.x += event.clientX - state.star.dragAt.x;
-        state.star.view.y += event.clientY - state.star.dragAt.y;
+        const dx = event.clientX - state.star.dragAt.x;
+        const dy = event.clientY - state.star.dragAt.y;
+        if (Math.hypot(dx, dy) > 2) dragMoved = true;
+        state.star.view.x += dx;
+        state.star.view.y += dy;
         state.star.dragAt = { x: event.clientX, y: event.clientY };
         drawStar();
         return;
@@ -4626,8 +5303,17 @@
       state.star.dragging = false;
     });
     canvas.addEventListener('click', (event) => {
+      if (dragMoved) {
+        dragMoved = false;
+        return;
+      }
       const hit = starHitTest(event);
       if (hit) showStarNode(hit.node);
+      else if (state.star.selected) {
+        state.star.selected = null;
+        syncStarListActive('');
+        drawStar();
+      }
     });
     canvas.addEventListener(
       'wheel',
@@ -4653,6 +5339,15 @@
       layoutStar(state.star.data);
       drawStar();
     });
+    if (typeof MutationObserver !== 'undefined') {
+      const themeObserver = new MutationObserver(() => {
+        if (state.star.open) drawStar();
+      });
+      themeObserver.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ['data-theme'],
+      });
+    }
   }
 
   function bindEvents() {

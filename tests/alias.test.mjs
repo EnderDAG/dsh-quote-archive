@@ -560,4 +560,81 @@ withStore((store, imagesDir) => {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Preferred alias ranking: confidence first, then occurrence frequency
+// ---------------------------------------------------------------------------
+withStore((store, imagesDir) => {
+  seedImage(store, imagesDir, 'p1.png', { speaker: '投稿A' });
+  store.setSubject(GROUP, ['p1.png'], '原始群昵称', 'u10');
+
+  // Same confidence (1.0): higher frequency wins even if name is longer & older.
+  store.upsertAlias({
+    group: GROUP,
+    aliasName: '老王同志',
+    targetUserId: 'u10',
+    source: 'manual',
+    confidence: 1,
+    count: 12,
+    now: 1700000100,
+  });
+  store.upsertAlias({
+    group: GROUP,
+    aliasName: '王',
+    targetUserId: 'u10',
+    source: 'manual',
+    confidence: 1,
+    count: 2,
+    now: 1700000900,
+  });
+  assert.equal(store.preferredName({ userId: 'u10', group: GROUP }), '老王同志');
+  const list1 = store.identityList({ group: GROUP, page: 1, pageSize: 10 });
+  assert.equal(list1.items.find((row) => row.person_id === 'u10').display_name, '老王同志');
+
+  // Higher confidence beats lower confidence even with higher count.
+  seedImage(store, imagesDir, 'p2.png', { speaker: '投稿A' });
+  store.setSubject(GROUP, ['p2.png'], '群友乙', 'u11');
+  store.upsertAlias({
+    group: GROUP,
+    aliasName: '高频低置信',
+    targetUserId: 'u11',
+    source: 'learned',
+    confidence: 0.82,
+    count: 20,
+    now: 1700000200,
+  });
+  store.upsertAlias({
+    group: GROUP,
+    aliasName: '高置信俗名',
+    targetUserId: 'u11',
+    source: 'learned',
+    confidence: 0.96,
+    count: 3,
+    now: 1700000100,
+  });
+  assert.equal(store.preferredName({ userId: 'u11', group: GROUP }), '高置信俗名');
+  assert.equal(store.identityDetail('u11').display_name, '高置信俗名');
+  assert.equal(store.starMap({ personId: 'u11' }).person.display_name, '高置信俗名');
+
+  // Confirming candidates preserves occurrences as count for ranking.
+  seedImage(store, imagesDir, 'p3.png', { speaker: '投稿A' });
+  store.setSubject(GROUP, ['p3.png'], '群友丙', 'u12');
+  const c1 = store.addAliasCandidate({
+    group: GROUP,
+    aliasName: '丙哥',
+    targetUserId: 'u12',
+    confidence: 0.92,
+    occurrences: 2,
+  });
+  const c2 = store.addAliasCandidate({
+    group: GROUP,
+    aliasName: '丙老师',
+    targetUserId: 'u12',
+    confidence: 0.92,
+    occurrences: 6,
+  });
+  store.confirmAliasCandidate(c1);
+  store.confirmAliasCandidate(c2);
+  assert.equal(store.preferredName({ userId: 'u12', group: GROUP }), '丙老师');
+});
+
 console.log('alias tests passed');
