@@ -14,6 +14,7 @@ import { openStore } from '../lib/store.js';
 import {
   ALIAS_CONFIRM_RATIO,
   cleanAliasName,
+  isGenericAlias,
   looksLikeTitle,
   nameRatio,
   namesAlike,
@@ -635,6 +636,76 @@ withStore((store, imagesDir) => {
   store.confirmAliasCandidate(c1);
   store.confirmAliasCandidate(c2);
   assert.equal(store.preferredName({ userId: 'u12', group: GROUP }), '丙老师');
+});
+
+// ---------------------------------------------------------------------------
+// Alias learning guards: generic words, rejected non-resurrection, cross-user collision
+// ---------------------------------------------------------------------------
+assert.equal(isGenericAlias('宝宝'), true);
+assert.equal(isGenericAlias('妈妈'), true);
+assert.equal(isGenericAlias('老大'), true);
+assert.equal(isGenericAlias('男娘'), true);
+assert.equal(isGenericAlias('12345'), true);
+assert.equal(isGenericAlias('药学姐'), false);
+assert.equal(isGenericAlias('牧守叔叔'), false);
+assert.equal(isGenericAlias('狗子'), false);
+
+withStore((store) => {
+  // 1. Generic terms are rejected before entering the queue.
+  assert.equal(
+    store.addAliasCandidate({
+      group: GROUP,
+      aliasName: '宝宝',
+      targetUserId: 'u20',
+      confidence: 0.95,
+      occurrences: 5,
+    }),
+    0,
+  );
+
+  // 2. Rejected candidates must never resurrect on subsequent learning runs.
+  const cid = store.addAliasCandidate({
+    group: GROUP,
+    aliasName: '狗神',
+    targetUserId: 'u20',
+    confidence: 0.9,
+    occurrences: 3,
+  });
+  assert.ok(cid > 0);
+  assert.equal(store.rejectAliasCandidate(cid), true);
+  assert.equal(
+    store.addAliasCandidate({
+      group: GROUP,
+      aliasName: '狗神',
+      targetUserId: 'u20',
+      confidence: 0.98,
+      occurrences: 8,
+    }),
+    0,
+    'rejected candidate must not reappear',
+  );
+  assert.equal(store.aliasCandidateCount({ group: GROUP }), 0);
+
+  // 3. An alias already confirmed for u20 in GROUP must not be proposed for u21 in GROUP.
+  store.upsertAlias({
+    group: GROUP,
+    aliasName: '狗子',
+    targetUserId: 'u20',
+    source: 'learned',
+    confidence: 0.95,
+    count: 3,
+  });
+  assert.equal(
+    store.addAliasCandidate({
+      group: GROUP,
+      aliasName: '狗子',
+      targetUserId: 'u21',
+      confidence: 0.96,
+      occurrences: 5,
+    }),
+    0,
+    'confirmed alias in the same group must not be misattributed to another person',
+  );
 });
 
 console.log('alias tests passed');
