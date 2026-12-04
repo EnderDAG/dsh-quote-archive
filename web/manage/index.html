@@ -674,11 +674,17 @@
   <div id="assign-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="assign-title">
     <div class="modal-card assign-card">
       <h2 id="assign-title" class="assign-title">指定语录归属人物</h2>
-      <p id="assign-target" class="muted hint">选择一个人物，把这些语录归到 TA 名下。</p>
+      <p id="assign-target" class="muted hint">选择一个或多个归属人物，把这些语录归到 TA 们名下。</p>
+      <div id="assign-mode-bar" class="assign-mode-bar hidden" role="radiogroup" aria-label="批量归属方式">
+        <button type="button" class="assign-mode-btn active" data-assign-mode="replace">覆盖原归属</button>
+        <button type="button" class="assign-mode-btn" data-assign-mode="add">追加归属人物</button>
+      </div>
+      <div id="assign-selected" class="assign-selected hidden"></div>
       <input id="assign-search" class="input" type="search" placeholder="搜索昵称 / QQ / 曾用名…" />
       <div id="assign-list" class="assign-list"></div>
       <div class="modal-actions">
         <button id="assign-cancel" class="btn ghost" type="button">取消</button>
+        <button id="assign-confirm" class="btn primary hidden" type="button">确定归属</button>
       </div>
     </div>
   </div>

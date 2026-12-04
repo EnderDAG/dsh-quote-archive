@@ -291,7 +291,40 @@
     return '未知投稿人';
   }
 
+  function itemSubjects(item) {
+    if (!item || typeof item !== 'object') return [];
+    if (Array.isArray(item.subjects) && item.subjects.length) {
+      return item.subjects
+        .filter((s) => s && (s.user_id || s.person_id || s.display_name))
+        .map((s) => ({
+          user_id: String(s.user_id || ''),
+          person_id: String(s.person_id || s.pid || s.user_id || ''),
+          display_name: String(s.display_name || s.name || s.user_id || ''),
+          avatar_sha: String(s.avatar_sha || ''),
+        }));
+    }
+    const uid = String(item.subject_user_id || '');
+    const pid = String(item.subject_person_id || uid);
+    const name = String(item.subject_display_name || item.subject_person_name || '');
+    if (uid || name) {
+      return [
+        {
+          user_id: uid,
+          person_id: pid,
+          display_name: name || (uid ? 'QQ ' + uid : ''),
+          avatar_sha: String(item.subject_avatar_sha || ''),
+        },
+      ];
+    }
+    return [];
+  }
+
   function subjectLabel(item) {
+    const subs = itemSubjects(item);
+    if (subs.length) {
+      const names = subs.map((s) => s.display_name).filter(Boolean);
+      if (names.length) return names.join('、');
+    }
     const name = item.subject_display_name || item.subject_person_name || '';
     if (name) return name;
     const review = item.subject_review_name || item.subject_name || '';
@@ -300,7 +333,12 @@
   }
 
   function isSubjectAssigned(item) {
-    return Boolean(item && item.subject_user_id);
+    return Boolean(
+      item &&
+        (item.subject_assigned ||
+          item.subject_user_id ||
+          (Array.isArray(item.subjects) && item.subjects.length > 0))
+    );
   }
 
   // ------------------------------------------------------------------ //
@@ -996,7 +1034,23 @@
     const who = document.createElement('div');
     who.className = 'who subject-who';
     const assigned = isSubjectAssigned(item);
-    if (item.subject_avatar_sha) {
+    const subjects = itemSubjects(item);
+    if (subjects.length > 1) {
+      const stack = document.createElement('span');
+      stack.className = 'subject-avatar-stack';
+      const shas = subjects.filter((s) => s.avatar_sha);
+      const showList = shas.length ? shas.slice(0, 3) : subjects.slice(0, 3);
+      showList.forEach((s) => {
+        stack.appendChild(avatarNode(s.avatar_sha || '', 'card-avatar'));
+      });
+      if (subjects.length > 3) {
+        const more = document.createElement('span');
+        more.className = 'subject-avatar-more';
+        more.textContent = `+${subjects.length - 3}`;
+        stack.appendChild(more);
+      }
+      who.appendChild(stack);
+    } else if (item.subject_avatar_sha) {
       who.appendChild(avatarNode(item.subject_avatar_sha, 'card-avatar'));
     } else if (!assigned) {
       who.appendChild(avatarNode('', 'card-avatar'));
@@ -1005,8 +1059,16 @@
     whoText.textContent = assigned ? subjectLabel(item) : (subjectLabel(item) || '未指定归属');
     if (!assigned) whoText.className = 'subject-unassigned';
     who.appendChild(whoText);
-    who.title = assigned ? '语录归属人物（点此修改）' : '点此指定语录归属人物';
-    who.addEventListener('click', () => openAssign('single', [item.name]));
+    if (subjects.length > 1) {
+      const badge = document.createElement('span');
+      badge.className = 'subject-multi-badge';
+      badge.textContent = `${subjects.length}人`;
+      who.appendChild(badge);
+    }
+    who.title = assigned
+      ? `语录归属：${subjectLabel(item)}（点此修改，支持多人）`
+      : '点此指定语录归属人物（支持多人）';
+    who.addEventListener('click', () => openAssign('single', [item.name], subjects));
     caption.appendChild(who);
     const when = document.createElement('div');
     when.className = 'when';
@@ -1112,8 +1174,11 @@
       });
       img.src = data.data_url;
       const size = data.width && data.height ? `${data.width}×${data.height} · ` : '';
+      const subjects = itemSubjects(item);
       const subject = isSubjectAssigned(item)
-        ? `归属：${subjectLabel(item)}（QQ ${item.subject_user_id}）`
+        ? subjects.length > 1
+          ? `归属（${subjects.length} 人）：${subjectLabel(item)}`
+          : `归属：${subjectLabel(item)}${item.subject_user_id ? `（QQ ${item.subject_user_id}）` : ''}`
         : item.subject_name
           ? `归属待确认：${item.subject_name}`
           : '归属：未指定';
@@ -1532,18 +1597,118 @@
   // ------------------------------------------------------------------ //
   // 语录归属：把语录指定给「被拍的那个人」
   // ------------------------------------------------------------------ //
-  function openAssign(mode, names) {
+  function isAssignMultiSelect() {
+    return state.assign && (state.assign.mode === 'single' || state.assign.mode === 'multi');
+  }
+
+  function assignKeyOf(item) {
+    return String((item && (item.person_id || item.pid || item.user_id)) || '');
+  }
+
+  function syncAssignChrome() {
+    const multi = isAssignMultiSelect();
+    const selBox = el('assign-selected');
+    const modeBar = el('assign-mode-bar');
+    const confirmBtn = el('assign-confirm');
+    if (selBox) selBox.classList.toggle('hidden', !multi);
+    if (modeBar) modeBar.classList.toggle('hidden', state.assign.mode !== 'multi');
+    if (confirmBtn) confirmBtn.classList.toggle('hidden', !multi);
+    if (modeBar && state.assign.mode === 'multi') {
+      modeBar.querySelectorAll('[data-assign-mode]').forEach((btn) => {
+        btn.classList.toggle(
+          'active',
+          btn.getAttribute('data-assign-mode') === (state.assign.assignMode || 'replace')
+        );
+      });
+    }
+    if (multi) renderAssignSelected();
+  }
+
+  function renderAssignSelected() {
+    const selBox = el('assign-selected');
+    const confirmBtn = el('assign-confirm');
+    if (!selBox) return;
+    const picked = state.assign.picked instanceof Map ? Array.from(state.assign.picked.values()) : [];
+    selBox.innerHTML = '';
+    if (!picked.length) {
+      const empty = document.createElement('span');
+      empty.className = 'assign-selected-empty';
+      empty.textContent =
+        state.assign.mode === 'multi'
+          ? '尚未选择人物：点击下方人物可多选（支持多人对话语录）'
+          : '当前无归属人物：点击下方人物可多选，或直接点「确定」清除归属';
+      selBox.appendChild(empty);
+    } else {
+      picked.forEach((p) => {
+        const chip = document.createElement('span');
+        chip.className = 'assign-chip';
+        const label = document.createElement('span');
+        label.textContent = p.display_name || p.person_id || p.user_id;
+        chip.appendChild(label);
+        const rm = document.createElement('button');
+        rm.type = 'button';
+        rm.className = 'assign-chip-remove';
+        rm.title = '移除';
+        rm.textContent = '×';
+        rm.addEventListener('click', () => {
+          state.assign.picked.delete(assignKeyOf(p));
+          renderAssignSelected();
+          renderAssignList();
+        });
+        chip.appendChild(rm);
+        selBox.appendChild(chip);
+      });
+    }
+    if (confirmBtn) {
+      if (!picked.length) {
+        confirmBtn.textContent = state.assign.mode === 'single' ? '清除归属' : '确定归属';
+        confirmBtn.disabled = state.assign.mode === 'multi';
+      } else {
+        const verb =
+          state.assign.mode === 'multi' && state.assign.assignMode === 'add'
+            ? '追加归属'
+            : '确定归属';
+        confirmBtn.textContent = `${verb}（已选 ${picked.length} 人）`;
+        confirmBtn.disabled = false;
+      }
+    }
+  }
+
+  function openAssign(mode, names, initialSubjects) {
     const list = (names || []).filter(Boolean);
     if (!list.length) {
       toast('请先选择语录');
       return;
     }
-    state.assign = { open: true, mode, names: list, q: '', items: [], loading: false };
+    const picked = new Map();
+    if (mode === 'single' && Array.isArray(initialSubjects)) {
+      initialSubjects.forEach((s) => {
+        const key = assignKeyOf(s);
+        if (!key) return;
+        picked.set(key, {
+          person_id: String(s.person_id || ''),
+          user_id: String(s.user_id || ''),
+          display_name: String(s.display_name || s.user_id || ''),
+          avatar_sha: String(s.avatar_sha || ''),
+        });
+      });
+    }
+    state.assign = {
+      open: true,
+      mode,
+      names: list,
+      q: '',
+      items: [],
+      loading: false,
+      picked,
+      assignMode: 'replace',
+    };
     el('assign-target').textContent =
       mode === 'multi'
-        ? `为选中的 ${list.length} 张语录指定归属人物：`
-        : '为这条语录指定归属人物：';
+        ? `为选中的 ${list.length} 张语录指定归属人物（可多选，支持覆盖或追加）：`
+        : '为这条语录指定归属人物（支持勾选多人，如双人对话截图）：';
     el('assign-search').value = '';
+    syncAssignChrome();
     el('assign-modal').classList.remove('hidden');
     loadAssignCandidates();
     el('assign-search').focus();
@@ -1579,6 +1744,7 @@
   function renderAssignList() {
     const list = el('assign-list');
     list.innerHTML = '';
+    const multi = isAssignMultiSelect();
     const clearRow = document.createElement('button');
     clearRow.type = 'button';
     clearRow.className = 'assign-row assign-clear';
@@ -1593,10 +1759,13 @@
       list.appendChild(empty);
       return;
     }
+    const pickedMap = state.assign.picked instanceof Map ? state.assign.picked : new Map();
     rows.forEach((item) => {
+      const key = assignKeyOf(item);
+      const isPicked = multi && key && pickedMap.has(key);
       const row = document.createElement('button');
       row.type = 'button';
-      row.className = 'assign-row';
+      row.className = 'assign-row' + (isPicked ? ' picked' : '');
       row.appendChild(avatarNode(item.avatar_sha, 'assign-avatar'));
       const info = document.createElement('div');
       info.className = 'assign-info';
@@ -1605,11 +1774,54 @@
         `<div class="person-name">${escapeHtml(personLabel(item))}</div>` +
         `<div class="person-meta">QQ ${escapeHtml(uids)} · ${item.quote_count || 0} 条语录</div>`;
       row.appendChild(info);
-      row.addEventListener('click', () =>
-        assignToTarget({ person_id: item.person_id, display_name: personLabel(item) })
-      );
+      if (multi) {
+        const badge = document.createElement('span');
+        badge.className = 'assign-check';
+        badge.textContent = isPicked ? '✓ 已选' : '选择';
+        row.appendChild(badge);
+        row.addEventListener('click', () => {
+          if (!key) return;
+          if (pickedMap.has(key)) {
+            pickedMap.delete(key);
+          } else {
+            pickedMap.set(key, {
+              person_id: String(item.person_id || ''),
+              user_id: String((item.user_ids && item.user_ids[0]) || ''),
+              display_name: personLabel(item),
+              avatar_sha: String(item.avatar_sha || ''),
+            });
+          }
+          renderAssignSelected();
+          renderAssignList();
+        });
+      } else {
+        row.addEventListener('click', () =>
+          assignToTarget({ person_id: item.person_id, display_name: personLabel(item) })
+        );
+      }
       list.appendChild(row);
       hydrateAvatars(row);
+    });
+  }
+
+  async function confirmAssignMulti() {
+    const picked = state.assign.picked instanceof Map ? Array.from(state.assign.picked.values()) : [];
+    if (!picked.length) {
+      if (state.assign.mode === 'single') {
+        await assignToTarget({ clear: true });
+      } else {
+        toast('请至少选择一个归属人物');
+      }
+      return;
+    }
+    const personIds = picked.map((p) => p.person_id).filter(Boolean);
+    const userIds = picked.filter((p) => !p.person_id && p.user_id).map((p) => p.user_id);
+    await assignToTarget({
+      person_ids: personIds,
+      user_ids: userIds,
+      subjects: picked,
+      mode: state.assign.mode === 'multi' ? (state.assign.assignMode || 'replace') : 'replace',
+      display_name: picked.map((p) => p.display_name).filter(Boolean).join('、'),
     });
   }
 
@@ -1640,12 +1852,26 @@
           `已把「${result.subject_name}」名下 ${result.updated} 条语录归到「${result.display_name}」，并记住这个昵称`
         );
       } else {
-        const body = { group_id: gid, names };
-        if (target.person_id) body.person_id = target.person_id;
-        else if (target.user_id) body.user_id = target.user_id;
+        const body = { group_id: gid, names, mode: (target && target.mode) || 'replace' };
+        if (Array.isArray(target.person_ids) && target.person_ids.length) {
+          body.person_ids = target.person_ids;
+        }
+        if (Array.isArray(target.user_ids) && target.user_ids.length) {
+          body.user_ids = target.user_ids;
+        }
+        if (Array.isArray(target.subjects) && target.subjects.length) {
+          body.subjects = target.subjects;
+        }
+        if (!body.person_ids && !body.user_ids) {
+          if (target.person_id) body.person_id = target.person_id;
+          else if (target.user_id) body.user_id = target.user_id;
+        }
         const result = await apiPost(EP.quotesSubject, body);
+        const label = result.display_name || target.display_name || '人物';
         toast(
-          `已把 ${result.updated || names.length} 张语录归到「${result.display_name || '人物'}」`
+          body.mode === 'add'
+            ? `已为 ${result.updated || names.length} 张语录追加归属「${label}」`
+            : `已把 ${result.updated || names.length} 张语录归到「${label}」`
         );
       }
       closeAssign();
@@ -1672,10 +1898,13 @@
       items: [],
       loading: false,
       targetName: '',
+      picked: new Map(),
+      assignMode: 'replace',
     };
     el('assign-target').textContent =
       '待确认归属：点一个截图昵称，再把 TA 名下的语录批量归到某个人物。';
     el('assign-search').value = '';
+    syncAssignChrome();
     el('assign-modal').classList.remove('hidden');
     loadReviewNames();
   }
@@ -5508,7 +5737,7 @@
     });
     el('lightbox-assign').addEventListener('click', () => {
       const item = state.lightboxItem;
-      if (item) openAssign('single', [item.name]);
+      if (item) openAssign('single', [item.name], itemSubjects(item));
     });
     el('lightbox-clear-subject').addEventListener('click', clearLightboxSubject);
 
@@ -5522,6 +5751,17 @@
     );
 
     el('assign-cancel').addEventListener('click', closeAssign);
+    if (el('assign-confirm')) {
+      el('assign-confirm').addEventListener('click', confirmAssignMulti);
+    }
+    if (el('assign-mode-bar')) {
+      el('assign-mode-bar').addEventListener('click', (event) => {
+        const btn = event.target.closest('[data-assign-mode]');
+        if (!btn) return;
+        state.assign.assignMode = btn.getAttribute('data-assign-mode') || 'replace';
+        syncAssignChrome();
+      });
+    }
     el('assign-modal').addEventListener('click', (event) => {
       if (event.target === el('assign-modal')) closeAssign();
     });

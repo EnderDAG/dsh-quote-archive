@@ -1659,6 +1659,198 @@ legend {
   box-shadow: var(--t-shadow-float);
 }
 
+/* 多人归属：卡片叠放头像、人数角标、多选弹窗已选栏与模式切换 */
+.subject-avatar-stack {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  margin-right: 4px;
+}
+
+.subject-avatar-stack .card-avatar {
+  margin-right: 0;
+  border: 1.5px solid var(--t-ivory);
+  box-shadow: 0 0 0 1px rgba(17, 17, 17, 0.14);
+}
+
+.subject-avatar-stack .card-avatar + .card-avatar {
+  margin-left: -8px;
+}
+
+.subject-avatar-more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 20px;
+  min-width: 20px;
+  padding: 0 4px;
+  margin-left: -6px;
+  border-radius: 999px;
+  background: var(--t-ink);
+  color: var(--t-lime);
+  font-family: var(--t-font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  border: 1.5px solid var(--t-ivory);
+}
+
+.subject-multi-badge {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  margin-left: 5px;
+  padding: 0 5px;
+  height: 17px;
+  border-radius: 2px;
+  border: 1px solid rgba(17, 17, 17, 0.22);
+  background: rgba(196, 234, 54, 0.28);
+  color: var(--t-ink);
+  font-family: var(--t-font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.assign-mode-bar {
+  display: inline-flex;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.assign-mode-btn {
+  padding: 5px 11px;
+  border: 1px solid rgba(17, 17, 17, 0.22);
+  border-radius: 2px;
+  background: transparent;
+  color: var(--t-ink-soft);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.assign-mode-btn.active {
+  background: var(--t-ink);
+  border-color: var(--t-ink);
+  color: var(--t-lime);
+  font-weight: 600;
+}
+
+.assign-selected {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 7px 9px;
+  margin-bottom: 10px;
+  border: 1px dashed rgba(17, 17, 17, 0.24);
+  border-radius: 2px;
+  background: rgba(17, 17, 17, 0.025);
+}
+
+.assign-selected-empty {
+  font-size: 12px;
+  color: var(--t-ink-muted);
+}
+
+.assign-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 6px 3px 8px;
+  border: 1px solid rgba(17, 17, 17, 0.26);
+  border-left: 3px solid var(--t-lime);
+  border-radius: 2px;
+  background: var(--t-ivory);
+  color: var(--t-ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.assign-chip-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: none;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--t-ink-muted);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.assign-chip-remove:hover {
+  background: rgba(17, 17, 17, 0.1);
+  color: var(--t-ink);
+}
+
+.assign-card #assign-search {
+  width: 100%;
+  box-sizing: border-box;
+  margin-bottom: 10px;
+}
+
+.assign-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.assign-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  box-sizing: border-box;
+  text-align: left;
+  padding: 8px 10px;
+  border: 1px solid rgba(17, 17, 17, 0.16);
+  border-radius: 2px;
+  background: var(--t-ivory);
+  color: var(--t-ink);
+  cursor: pointer;
+}
+
+.assign-row:hover {
+  border-color: rgba(17, 17, 17, 0.36);
+  background: rgba(196, 234, 54, 0.14);
+}
+
+.assign-row .assign-info {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.assign-row.picked {
+  border-color: var(--t-ink);
+  border-left: 3px solid var(--t-lime);
+  background: rgba(196, 234, 54, 0.22);
+}
+
+.assign-check {
+  margin-left: auto;
+  flex-shrink: 0;
+  padding: 2px 7px;
+  border: 1px solid rgba(17, 17, 17, 0.22);
+  border-radius: 2px;
+  font-family: var(--t-font-mono);
+  font-size: 11px;
+  color: var(--t-ink-muted);
+}
+
+.assign-row.picked .assign-check {
+  background: var(--t-ink);
+  border-color: var(--t-ink);
+  color: var(--t-lime);
+  font-weight: 700;
+}
+
 /* ==========================================================================
    人物关系星图（Terra Lab 天体仪 / 工程蓝图展厅视图）
    ========================================================================== */
@@ -2475,3 +2667,86 @@ legend {
 :root[data-theme="dark"] .heat-l2 { background: #657b20; }
 :root[data-theme="dark"] .heat-l3 { background: #a8cf2e; }
 :root[data-theme="dark"] .heat-l4 { background: #d6f554; }
+
+:root[data-theme="dark"] .subject-avatar-stack .card-avatar {
+  border-color: #1b1d19;
+  box-shadow: 0 0 0 1px rgba(241, 239, 231, 0.22);
+}
+
+:root[data-theme="dark"] .subject-avatar-more {
+  background: var(--t-lime);
+  color: #111111;
+  border-color: #1b1d19;
+}
+
+:root[data-theme="dark"] .subject-multi-badge {
+  border-color: rgba(200, 236, 62, 0.45);
+  background: rgba(200, 236, 62, 0.18);
+  color: var(--t-lime);
+}
+
+:root[data-theme="dark"] .assign-mode-btn {
+  border-color: rgba(241, 239, 231, 0.2);
+  color: rgba(241, 239, 231, 0.72);
+}
+
+:root[data-theme="dark"] .assign-mode-btn.active {
+  background: var(--t-lime);
+  border-color: var(--t-lime);
+  color: #111111;
+}
+
+:root[data-theme="dark"] .assign-selected {
+  border-color: rgba(241, 239, 231, 0.22);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+:root[data-theme="dark"] .assign-chip {
+  border-color: rgba(241, 239, 231, 0.24);
+  border-left-color: var(--t-lime);
+  background: #22241f;
+  color: #f1efe7;
+}
+
+:root[data-theme="dark"] .assign-chip-remove {
+  color: rgba(241, 239, 231, 0.65);
+}
+
+:root[data-theme="dark"] .assign-chip-remove:hover {
+  background: rgba(241, 239, 231, 0.14);
+  color: #ffffff;
+}
+
+:root[data-theme="dark"] .assign-row {
+  border-color: rgba(241, 239, 231, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+  color: #f1efe7;
+}
+
+:root[data-theme="dark"] .assign-row:hover {
+  border-color: rgba(200, 236, 62, 0.38);
+  background: rgba(200, 236, 62, 0.1);
+}
+
+:root[data-theme="dark"] .assign-row.assign-clear {
+  color: #f28b82;
+  border-color: rgba(242, 139, 130, 0.28);
+  background: rgba(242, 139, 130, 0.06);
+}
+
+:root[data-theme="dark"] .assign-row.picked {
+  border-color: rgba(200, 236, 62, 0.55);
+  border-left-color: var(--t-lime);
+  background: rgba(200, 236, 62, 0.16);
+}
+
+:root[data-theme="dark"] .assign-check {
+  border-color: rgba(241, 239, 231, 0.22);
+  color: rgba(241, 239, 231, 0.62);
+}
+
+:root[data-theme="dark"] .assign-row.picked .assign-check {
+  background: var(--t-lime);
+  border-color: var(--t-lime);
+  color: #111111;
+}
