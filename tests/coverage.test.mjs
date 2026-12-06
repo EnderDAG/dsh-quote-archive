@@ -340,6 +340,7 @@ const GET_PARAMS = {
   'GET semantic/status': { group_id: G1 },
   'GET semantic/progress': { group_id: G1 },
   'GET sent': { group_id: G1 },
+  'GET temp_pool': { group_id: G1 },
   'GET identity/overview': { group_id: G1 },
   'GET identity/list': { group_id: G1, page: 1, page_size: 20 },
   'GET identity/detail': { person_id: '10001' },
@@ -394,6 +395,7 @@ const POST_BODIES = {
   'POST trash/purge': { group_id: G1, names: [], all: false },
   'POST tag/queue': { group_id: G1, action: 'enqueue' },
   'POST sent': { group_id: G1 },
+  'POST temp_pool/refresh': { group_id: G1 },
   'POST collections': { group_id: G1, action: 'create', name: '覆盖集合' },
   'POST collab/members': { group_id: G1, action: 'add', qq: '123456789', role: 'maintainer' },
   'POST collab/tokens': { group_id: G1, action: 'create', qq: '123456789', role: 'maintainer', hours: 24 },
@@ -771,6 +773,12 @@ async function main() {
       { ok: sent.body.ok, total: sent.body.total, pending: sent.body.pending },
       { ok: true, total: 0, pending: 0 },
     );
+    const tempPool = await callApi('GET', 'temp_pool', { group_id: G1 });
+    assert.equal(tempPool.body.ok, true);
+    assert.ok(Array.isArray(tempPool.body.items));
+    const tempPoolRefreshed = await callApi('POST', 'temp_pool/refresh', { group_id: G1 });
+    assert.equal(tempPoolRefreshed.body.ok, true);
+    assert.ok(Array.isArray(tempPoolRefreshed.body.items));
     const sentClear = await callApi('POST', 'sent', { group_id: G1 });
     assert.equal(sentClear.body.ok, true);
     assert.equal(sentClear.body.cleared, 0);

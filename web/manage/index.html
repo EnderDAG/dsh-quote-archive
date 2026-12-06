@@ -248,6 +248,29 @@
             <input id="set-allow-restricted" type="checkbox" />
             <span>在群内发送限制级</span>
           </label>
+          <hr />
+          <label class="switch" title="以每小时为区间统计群友发言频率，按活跃权重（防刷屏平滑）+ 全库探索保底自动维护临时语录池；/语录、/抽语录与戳一戳优先从中抽取，AI 召回软加权">
+            <input id="set-temp-pool" type="checkbox" />
+            <span>启用小时语境临时语录池</span>
+          </label>
+          <label class="field" title="临时语录池目标容量（5-200 张，默认 30）">
+            <span>临时语录池容量（张）</span>
+            <input id="set-temp-pool-size" class="input tiny" type="number" min="5" max="200" step="5" />
+          </label>
+          <label class="field" title="按活跃群友发言权重分配的名额占比（0-100%，默认 80%；其余为全库随机探索保底）">
+            <span>活跃权重占比（%）</span>
+            <input id="set-temp-pool-ratio" class="input tiny" type="number" min="0" max="100" step="5" />
+          </label>
+          <div id="temp-pool-box" class="temp-pool-box">
+            <div class="temp-pool-head">
+              <strong class="temp-pool-title">当前临时语录池</strong>
+              <span id="temp-pool-window" class="badge muted">-</span>
+              <button id="btn-temp-pool-refresh" class="btn ghost tiny-btn" type="button" title="按当前小时发言统计立即重建临时语录池">刷新</button>
+            </div>
+            <p id="temp-pool-summary" class="muted hint temp-pool-summary">加载中…</p>
+            <div id="temp-pool-weights" class="temp-pool-weights"></div>
+            <div id="temp-pool-preview" class="temp-pool-preview"></div>
+          </div>
           <button id="btn-scan-rating" class="btn ghost" type="button" title="按描述/标签关键词批量识别现有语录的限制级标记">识别全部语录限制级</button>
           <button id="btn-rebind-quotes" class="btn ghost" type="button" title="按「俗名 → QQ 当前昵称」重新核对所有语录的归属，并刷新语义索引里的 speaker">重填全部语录归属</button>
           <button id="btn-save-settings" class="btn" type="button">保存设置</button>

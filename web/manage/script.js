@@ -68,6 +68,8 @@
     collabTokens: 'collab/tokens',
     collabAudit: 'collab/audit',
     collabBase: 'collab/base',
+    tempPool: 'temp_pool',
+    tempPoolRefresh: 'temp_pool/refresh',
   };
 
   const THUMB_CONCURRENCY = 8;
@@ -670,7 +672,7 @@
     renderGroups();
     renderMoveTargets();
     updateSelectionUi();
-    await Promise.all([loadQuotes(), loadSettings(), loadSemanticStatus(), loadSent()]);
+    await Promise.all([loadQuotes(), loadSettings(), loadTempPool(), loadSemanticStatus(), loadSent()]);
   }
 
   function resetMain() {
@@ -1296,6 +1298,12 @@
       el('set-auto-semantic-hours').value = Number(data.auto_semantic_hours || 24);
       el('set-auto-rating').checked = data.auto_rating !== false;
       el('set-allow-restricted').checked = !!data.allow_restricted;
+      if (el('set-temp-pool')) el('set-temp-pool').checked = data.temp_pool_enabled !== false;
+      if (el('set-temp-pool-size')) el('set-temp-pool-size').value = Number(data.temp_pool_size || 30);
+      if (el('set-temp-pool-ratio')) {
+        const rawRatio = data.temp_pool_active_ratio != null ? Number(data.temp_pool_active_ratio) : 0.8;
+        el('set-temp-pool-ratio').value = Math.round((rawRatio > 1 ? rawRatio : rawRatio * 100));
+      }
     } catch (error) {
       toast('读取群设置失败：' + (error && error.message ? error.message : error));
     }
@@ -1385,7 +1393,12 @@
       auto_semantic: !!el('set-auto-semantic').checked,
       auto_semantic_hours: Number(el('set-auto-semantic-hours').value || 24),
       auto_rating: !!el('set-auto-rating').checked,
-        allow_restricted: !!el('set-allow-restricted').checked,
+      allow_restricted: !!el('set-allow-restricted').checked,
+      temp_pool_enabled: el('set-temp-pool') ? !!el('set-temp-pool').checked : true,
+      temp_pool_size: el('set-temp-pool-size') ? Number(el('set-temp-pool-size').value || 30) : 30,
+      temp_pool_active_ratio: el('set-temp-pool-ratio')
+        ? Math.max(0, Math.min(100, Number(el('set-temp-pool-ratio').value || 80))) / 100
+        : 0.8,
     };
     try {
       const data = await apiPost(EP.settings, body);
@@ -1393,11 +1406,120 @@
         `设置已保存（权限 ${data.mode} / 冷却 ${data.coldown}s / 概率 ${data.poke_prob}` +
           `${data.remember === false ? ' / 不记忆语录' : ' / 记忆语录'}` +
           `${data.recall === false ? ' / 不召回语录' : ' / 可召回语录'}` +
-          `${data.auto_recall === true ? ' / 自动补发' : ''}）`
+          `${data.auto_recall === true ? ' / 自动补发' : ''}` +
+          `${data.temp_pool_enabled === false ? ' / 临时池关' : ` / 临时池 ${data.temp_pool_size || 30} 张`}）`
       );
       await loadOverview();
+      await loadTempPool();
     } catch (error) {
       toast('保存失败：' + (error && error.message ? error.message : error));
+    }
+  }
+
+  async function loadTempPool() {
+    if (!state.groupId || !el('temp-pool-box')) return;
+    try {
+      const data = await apiGet(EP.tempPool, { group_id: state.groupId });
+      renderTempPool(data);
+    } catch (error) {
+      if (el('temp-pool-summary')) {
+        el('temp-pool-summary').textContent =
+          '读取临时语录池失败：' + (error && error.message ? error.message : error);
+      }
+    }
+  }
+
+  async function refreshTempPool() {
+    if (!state.groupId) return;
+    const btn = el('btn-temp-pool-refresh');
+    if (btn) btn.disabled = true;
+    try {
+      const data = await apiPost(EP.tempPoolRefresh, { group_id: state.groupId });
+      renderTempPool(data);
+      toast(
+        `临时语录池已刷新：共 ${(data.items || []).length} 张（活跃 ${data.active_slots || 0} + 探索 ${data.explore_slots || 0}）`
+      );
+    } catch (error) {
+      toast('刷新临时语录池失败：' + (error && error.message ? error.message : error));
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  function renderTempPool(data) {
+    if (!data || !el('temp-pool-box')) return;
+    const winEl = el('temp-pool-window');
+    const sumEl = el('temp-pool-summary');
+    const wEl = el('temp-pool-weights');
+    const prevEl = el('temp-pool-preview');
+    if (winEl) winEl.textContent = data.window_label || '-';
+    const items = Array.isArray(data.items) ? data.items : [];
+    const built = data.built_at ? fmtTime(data.built_at) : '-';
+    if (sumEl) {
+      if (data.enabled === false) {
+        sumEl.textContent = '当前已关闭小时临时语录池（随机语录直接从全库抽取）。';
+      } else if (data.fallback) {
+        sumEl.textContent =
+          `当前小时发言 ${data.total_messages || 0} 条，尚无匹配活跃人物 → 自动回退全库抽取（探索 ${items.length} 张 · ${built}）。`;
+      } else {
+        sumEl.textContent =
+          `区间发言 ${data.total_messages || 0} 条 · 池内 ${items.length} 张` +
+          `（活跃 ${data.active_slots || 0} + 探索 ${data.explore_slots || 0}）· ${built}`;
+      }
+    }
+    if (wEl) {
+      wEl.innerHTML = '';
+      const weights = (data.weights || []).filter((w) => Number(w.msg_count || 0) > 0).slice(0, 6);
+      if (!weights.length) {
+        const empty = document.createElement('div');
+        empty.className = 'muted hint';
+        empty.textContent = '本小时暂无群友发言统计';
+        wEl.appendChild(empty);
+      } else {
+        weights.forEach((w) => {
+          const row = document.createElement('div');
+          row.className = 'temp-pool-wrow';
+          const pct = Math.round(Number(w.weight || 0) * 100);
+          const statText =
+            Number(w.eligible_quotes || 0) > 0
+              ? `${w.msg_count} 条 · ${pct}% · ${w.quota || 0} 张`
+              : `${w.msg_count} 条 · 无语录`;
+          row.innerHTML =
+            `<div class="temp-pool-wmeta">` +
+            `<span class="temp-pool-wname" title="${escapeHtml(w.display_name || w.person_id)}">${escapeHtml(w.display_name || w.person_id)}</span>` +
+            `<span class="temp-pool-wstat">${escapeHtml(statText)}</span>` +
+            `</div>` +
+            `<div class="temp-pool-bar"><div class="temp-pool-bar-fill" style="width:${Math.max(3, Math.min(100, pct))}%"></div></div>`;
+          wEl.appendChild(row);
+        });
+      }
+    }
+    if (prevEl) {
+      prevEl.innerHTML = '';
+      items.slice(0, 12).forEach((item) => {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'temp-pool-chip' + (item.source === 'explore' ? ' explore' : '');
+        const label = item.display_name || item.caption || item.name;
+        chip.title =
+          `${item.source === 'explore' ? '[全库探索]' : '[活跃权重]'} ` +
+          `${item.display_name || '未归属'}${item.caption ? ' · ' + item.caption : ''} (${item.name})`;
+        chip.innerHTML = `<span class="temp-pool-dot"></span><span>${escapeHtml(label)}</span>`;
+        chip.addEventListener('click', () =>
+          openLightbox(
+            {
+              name: item.name,
+              ts: 0,
+              size: 0,
+              caption: item.caption || '',
+              subject_display_name: item.display_name || '',
+              subject_person_id: item.person_id || '',
+            },
+            state.groupId
+          )
+        );
+        prevEl.appendChild(chip);
+      });
     }
   }
 
@@ -5693,6 +5815,9 @@
     el('btn-move').addEventListener('click', moveSelected);
     el('btn-delete-group').addEventListener('click', deleteWholeGroup);
     el('btn-save-settings').addEventListener('click', saveSettings);
+    if (el('btn-temp-pool-refresh')) {
+      el('btn-temp-pool-refresh').addEventListener('click', refreshTempPool);
+    }
     el('btn-rebind-quotes').addEventListener('click', rebindQuotes);
     el('btn-mark-restricted').addEventListener('click', () => markRestricted(true));
     el('btn-unmark-restricted').addEventListener('click', () => markRestricted(false));

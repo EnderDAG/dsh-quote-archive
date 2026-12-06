@@ -1851,6 +1851,151 @@ legend {
   font-weight: 700;
 }
 
+/* 小时语境临时语录池面板（群设置侧栏） */
+.temp-pool-box {
+  margin: 4px 0 8px;
+  padding: 10px 10px 9px;
+  border: 1px solid rgba(17, 17, 17, 0.2);
+  border-left: 3px solid var(--t-lime);
+  border-radius: 2px;
+  background: rgba(17, 17, 17, 0.025);
+}
+
+.temp-pool-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+
+.temp-pool-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--t-ink);
+  letter-spacing: 0.02em;
+}
+
+.temp-pool-head .badge {
+  font-family: var(--t-font-mono);
+  font-size: 10px;
+  padding: 1px 6px;
+}
+
+.temp-pool-head .tiny-btn {
+  width: auto;
+  flex-shrink: 0;
+  margin-left: auto;
+  padding: 2px 8px;
+  font-size: 11px;
+  min-height: 22px;
+}
+
+.temp-pool-summary {
+  margin: 0 0 8px;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.temp-pool-weights {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 8px;
+}
+
+.temp-pool-wrow {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.temp-pool-wmeta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+}
+
+.temp-pool-wname {
+  font-weight: 600;
+  color: var(--t-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.temp-pool-wstat {
+  flex-shrink: 0;
+  font-family: var(--t-font-mono);
+  font-size: 10px;
+  color: var(--t-ink-muted);
+}
+
+.temp-pool-bar {
+  height: 4px;
+  width: 100%;
+  background: rgba(17, 17, 17, 0.1);
+  border-radius: 1px;
+  overflow: hidden;
+}
+
+.temp-pool-bar-fill {
+  height: 100%;
+  background: var(--t-ink);
+  border-right: 3px solid var(--t-lime);
+}
+
+.temp-pool-preview {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-height: 88px;
+  overflow-y: auto;
+}
+
+.temp-pool-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 2px 6px;
+  border: 1px solid rgba(17, 17, 17, 0.18);
+  border-radius: 2px;
+  background: var(--t-ivory);
+  color: var(--t-ink);
+  font-size: 11px;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.temp-pool-chip:hover {
+  border-color: var(--t-ink);
+  background: rgba(196, 234, 54, 0.22);
+}
+
+.temp-pool-chip.explore {
+  border-style: dashed;
+  color: var(--t-ink-muted);
+}
+
+.temp-pool-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--t-lime);
+  border: 1px solid var(--t-ink);
+}
+
+.temp-pool-chip.explore .temp-pool-dot {
+  background: transparent;
+  border-color: var(--t-ink-muted);
+}
+
 /* ==========================================================================
    人物关系星图（Terra Lab 天体仪 / 工程蓝图展厅视图）
    ========================================================================== */
@@ -2749,4 +2894,39 @@ legend {
   background: var(--t-lime);
   border-color: var(--t-lime);
   color: #111111;
+}
+
+:root[data-theme="dark"] .temp-pool-box {
+  border-color: rgba(241, 239, 231, 0.16);
+  border-left-color: var(--t-lime);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+:root[data-theme="dark"] .temp-pool-title,
+:root[data-theme="dark"] .temp-pool-wname {
+  color: #f1efe7;
+}
+
+:root[data-theme="dark"] .temp-pool-bar {
+  background: rgba(241, 239, 231, 0.12);
+}
+
+:root[data-theme="dark"] .temp-pool-bar-fill {
+  background: var(--t-lime);
+  border-right-color: #ffffff;
+}
+
+:root[data-theme="dark"] .temp-pool-chip {
+  border-color: rgba(241, 239, 231, 0.18);
+  background: #20221d;
+  color: #f1efe7;
+}
+
+:root[data-theme="dark"] .temp-pool-chip:hover {
+  border-color: var(--t-lime);
+  background: rgba(200, 236, 62, 0.16);
+}
+
+:root[data-theme="dark"] .temp-pool-dot {
+  border-color: var(--t-lime);
 }
