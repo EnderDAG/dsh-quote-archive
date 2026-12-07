@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { openStore } from '../lib/store.js';
 import { createManageRoutes, ROUTES } from '../lib/manage.js';
+import { isCommandMessage } from '../lib/temp_pool.js';
 
 const root = mkdtempSync(path.join(os.tmpdir(), 'dsh-temp-pool-'));
 const dbPath = path.join(root, 'quotes.db');
@@ -140,20 +141,42 @@ assert.ok(wMap.get('10001').weight > 0.72 && wMap.get('10001').weight < 0.76);
 assert.equal(wMap.get('10001').quota, 6);
 assert.equal(wMap.get('20001').quota, 2);
 
-// 4. Carryover in next hour with < 3 messages
+// 4. Pure carryover at top-of-hour with 0 messages, then smooth blend when 1..9 messages
 const nextHourTs = curHourStart + 3600 + 120;
-store.recordActivity({ group: gid, userId: '30001', ts: nextHourTs, delta: 1 });
-const carry = store.getTempPool({ group: gid, now: nextHourTs + 10 });
-assert.equal(carry.using_prev_hour, true);
-assert.equal(carry.total_messages, 50);
+const pureCarry = store.getTempPool({ group: gid, now: nextHourTs });
+assert.equal(pureCarry.using_prev_hour, true);
+assert.equal(pureCarry.blended, false);
+assert.equal(pureCarry.total_messages, 50);
 
-// 5. Switch to next hour once >= 3 messages arrive
-store.recordActivity({ group: gid, userId: '30001', ts: nextHourTs + 20, delta: 2 });
+// 2 messages in new hour -> smooth deficit-proportional blend (Charlie + previous hour Alice/Bob)
+store.recordActivity({ group: gid, userId: '30001', ts: nextHourTs + 5, delta: 2 });
+const blended = store.getTempPool({ group: gid, now: nextHourTs + 10 });
+assert.equal(blended.using_prev_hour, true);
+assert.equal(blended.blended, true);
+assert.equal(blended.cur_hour_messages, 2);
+assert.equal(blended.total_messages, 52);
+assert.ok(blended.window_label.includes('融合上小时'));
+const bwMap = new Map(blended.weights.map((w) => [w.person_id, w]));
+assert.ok(bwMap.get('10001').quota > 0 && bwMap.get('30001').quota > 0);
+assert.ok(bwMap.get('30001').weight < 0.35, `Charlie should not hijack blended pool: ${bwMap.get('30001').weight}`);
+
+// 5. Switch to pure next hour once >= 10 messages arrive
+store.recordActivity({ group: gid, userId: '30001', ts: nextHourTs + 20, delta: 8 });
 const switched = store.getTempPool({ group: gid, now: nextHourTs + 30 });
 assert.equal(switched.using_prev_hour, false);
-assert.equal(switched.total_messages, 3);
+assert.equal(switched.blended, false);
+assert.equal(switched.total_messages, 10);
 assert.equal(switched.active_slots, 4); // Charlie has 4 eligible quotes
 assert.equal(switched.explore_slots, 6); // remaining 6 go to exploration
+
+// 5b. Command message filtering
+assert.equal(isCommandMessage('语录'), true);
+assert.equal(isCommandMessage('/语录'), true);
+assert.equal(isCommandMessage('抽语录3'), true);
+assert.equal(isCommandMessage('/限制级 开'), true);
+assert.equal(isCommandMessage('语录投稿'), true);
+assert.equal(isCommandMessage('语录真搞笑'), false);
+assert.equal(isCommandMessage(''), false);
 
 // 6. recallQuote draws from temp pool cleanly
 const recalled = store.recallQuote({ group: gid });
