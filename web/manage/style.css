@@ -1252,6 +1252,10 @@ legend {
 .assign-avatar { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; }
 .assign-info { display: flex; flex-direction: column; min-width: 0; }
 .assign-clear { border-top: 1px solid var(--line); color: var(--danger); }
+.assign-section-label { font-size: 11px; font-weight: 700; color: var(--muted); padding: 6px 4px 2px; }
+.assign-row.recommended { background: rgba(205, 227, 42, 0.1); border-left: 3px solid var(--lime); }
+.assign-score { display: inline-block; margin-left: 6px; padding: 0 5px; border-radius: 3px; background: var(--ink); color: var(--lime); font-size: 10px; font-weight: 700; }
+.assign-reason { font-weight: 600; color: var(--ink); }
 
 .lightbox {
   position: fixed;

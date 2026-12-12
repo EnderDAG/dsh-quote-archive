@@ -1847,13 +1847,24 @@
     list.innerHTML = '<p class="muted hint">读取人物…</p>';
     state.assign.loading = true;
     try {
-      const data = await apiGet(EP.identityList, {
+      const params = {
         q: state.assign.q,
-        group_id: state.groupId || '',
+        group_id: state.lightboxGroupId || state.groupId || '',
         page: 1,
         page_size: 60,
-      });
+      };
+      if (state.assign.mode === 'single' || state.assign.mode === 'multi') {
+        const qNames = (state.assign.names || []).filter(Boolean).slice(0, 20);
+        if (qNames.length) params.quote_names = qNames.join(',');
+      } else if (state.assign.mode === 'name' && state.assign.targetName) {
+        params.hint_name = state.assign.targetName;
+      } else if (state.assign.mode === 'cluster') {
+        const hints = (state.assign.names || []).filter(Boolean).slice(0, 10);
+        if (hints.length) params.hint_name = hints.join(',');
+      }
+      const data = await apiGet(EP.identityList, params);
       state.assign.items = data.items || [];
+      state.assign.matchHints = Array.isArray(data.match_hints) ? data.match_hints : [];
       renderAssignList();
     } catch (error) {
       list.innerHTML =
@@ -1882,19 +1893,47 @@
       return;
     }
     const pickedMap = state.assign.picked instanceof Map ? state.assign.picked : new Map();
+    const hasRec = rows.some((item) => item && (item.recommended || Number(item.match_score || 0) >= 0.35));
+    let shownRecHead = false;
+    let shownOtherHead = false;
     rows.forEach((item) => {
+      const score = Number(item.match_score || 0);
+      const isRec = Boolean(item.recommended) || score >= 0.35;
+      if (hasRec && !state.assign.q) {
+        if (isRec && !shownRecHead) {
+          shownRecHead = true;
+          const head = document.createElement('div');
+          head.className = 'assign-section-label recommended';
+          const hints = Array.isArray(state.assign.matchHints) ? state.assign.matchHints.slice(0, 3) : [];
+          head.textContent = hints.length
+            ? `高匹配推荐（按置信度/相似度置顶 · 线索：${hints.join(' / ')}）`
+            : '高匹配推荐（按置信度/相似度置顶）';
+          list.appendChild(head);
+        } else if (!isRec && !shownOtherHead) {
+          shownOtherHead = true;
+          const head = document.createElement('div');
+          head.className = 'assign-section-label';
+          head.textContent = '其他群友';
+          list.appendChild(head);
+        }
+      }
       const key = assignKeyOf(item);
       const isPicked = multi && key && pickedMap.has(key);
       const row = document.createElement('button');
       row.type = 'button';
-      row.className = 'assign-row' + (isPicked ? ' picked' : '');
+      row.className = 'assign-row' + (isRec ? ' recommended' : '') + (isPicked ? ' picked' : '');
       row.appendChild(avatarNode(item.avatar_sha, 'assign-avatar'));
       const info = document.createElement('div');
       info.className = 'assign-info';
       const uids = (item.user_ids || []).join(' / ');
+      const pct = isRec ? Math.round(Math.max(0, Math.min(1, score)) * 100) : 0;
+      const scoreHtml = isRec ? `<span class="assign-score">${pct}%</span>` : '';
+      const reasonPrefix = item.match_reason
+        ? `<span class="assign-reason">${escapeHtml(item.match_reason)}</span> · `
+        : '';
       info.innerHTML =
-        `<div class="person-name">${escapeHtml(personLabel(item))}</div>` +
-        `<div class="person-meta">QQ ${escapeHtml(uids)} · ${item.quote_count || 0} 条语录</div>`;
+        `<div class="person-name">${escapeHtml(personLabel(item))}${scoreHtml}</div>` +
+        `<div class="person-meta">${reasonPrefix}QQ ${escapeHtml(uids)} · ${item.quote_count || 0} 条语录</div>`;
       row.appendChild(info);
       if (multi) {
         const badge = document.createElement('span');

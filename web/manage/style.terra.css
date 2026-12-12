@@ -1833,6 +1833,52 @@ legend {
   background: rgba(196, 234, 54, 0.22);
 }
 
+.assign-section-label {
+  font-family: var(--t-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--t-muted);
+  padding: 6px 2px 2px;
+  text-transform: uppercase;
+}
+
+.assign-section-label.recommended {
+  color: var(--t-ink);
+}
+
+.assign-row.recommended {
+  border-color: rgba(17, 17, 17, 0.28);
+  border-left: 3px solid var(--t-lime);
+  background: rgba(196, 234, 54, 0.09);
+}
+
+.assign-row.recommended .person-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.assign-score {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 5px;
+  height: 17px;
+  border-radius: 2px;
+  background: var(--t-ink);
+  color: var(--t-lime);
+  font-family: var(--t-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.assign-reason {
+  color: var(--t-ink);
+  font-weight: 600;
+}
+
 .assign-check {
   margin-left: auto;
   flex-shrink: 0;
@@ -2883,6 +2929,29 @@ legend {
   border-color: rgba(200, 236, 62, 0.55);
   border-left-color: var(--t-lime);
   background: rgba(200, 236, 62, 0.16);
+}
+
+:root[data-theme="dark"] .assign-section-label {
+  color: rgba(241, 239, 231, 0.55);
+}
+
+:root[data-theme="dark"] .assign-section-label.recommended {
+  color: var(--t-lime);
+}
+
+:root[data-theme="dark"] .assign-row.recommended {
+  border-color: rgba(200, 236, 62, 0.32);
+  border-left-color: var(--t-lime);
+  background: rgba(200, 236, 62, 0.08);
+}
+
+:root[data-theme="dark"] .assign-score {
+  background: var(--t-lime);
+  color: #111111;
+}
+
+:root[data-theme="dark"] .assign-reason {
+  color: #e4ec9d;
 }
 
 :root[data-theme="dark"] .assign-check {
