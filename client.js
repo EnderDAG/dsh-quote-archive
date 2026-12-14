@@ -33,7 +33,7 @@ window.__ModuleLoader__.load({
           params.set(key, String(value).slice(0, 400));
         }
         params.set('t', String(Date.now()));
-        void fetch(DIAG_URL + '?' + params.toString(), { method: 'GET' }).catch(() => {});
+        void fetch(DIAG_URL + '?' + params.toString(), { method: 'GET', credentials: 'same-origin' }).catch(() => {});
       } catch {
         /* diagnostics must never break the panel */
       }
