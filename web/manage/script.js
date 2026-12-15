@@ -19,6 +19,8 @@
     deleteGroup: 'group/delete',
     settings: 'settings',
     semanticStatus: 'semantic/status',
+    semanticModels: 'semantic/models',
+    semanticModelsTest: 'semantic/models/test',
     semanticRun: 'semantic/run',
     semanticProgress: 'semantic/progress',
     semanticReset: 'semantic/reset',
@@ -1544,10 +1546,20 @@
     const embedding = data.embedding || {};
     if (embedding.ready) {
       provider.className = 'badge ok';
-      provider.textContent = `向量 ${embedding.model || embedding.id} · ${embedding.dimension} 维`;
+      if (embedding.id === 'local-bm25') {
+        provider.textContent = '本地 BM25 · 免模型';
+      } else {
+        const prefix = embedding.mode === 'custom' ? '自定义向量' : '向量';
+        const dimText = embedding.dimension ? `${embedding.dimension} 维` : '自动维度';
+        provider.textContent = `${prefix} ${embedding.model || embedding.id} · ${dimText}`;
+      }
     } else {
       provider.className = 'badge err';
-      provider.textContent = '未找到向量模型';
+      provider.textContent = embedding.mode === 'custom'
+        ? '自定义向量未就绪'
+        : embedding.mode === 'provider'
+          ? '指定向量不可用'
+          : '未找到向量模型';
     }
 
     const totals = data.totals || {};
@@ -1558,22 +1570,305 @@
       el('semantic-group-line').textContent =
         `语义索引：已处理 ${group.done} · 待处理 ${group.pending} · 失败 ${group.failed}` +
         (group.vectorless ? ` · 无向量 ${group.vectorless}` : '') +
-        (group.stale ? ` · 维度过期 ${group.stale}` : '');
+        (group.stale ? ` · 索引过期 ${group.stale}` : '');
     } else {
       el('semantic-group-line').textContent =
-        `语义索引：已处理 ${totals.done || 0} · 待处理 ${totals.pending || 0} · 失败 ${totals.failed || 0}`;
+        `语义索引：已处理 ${totals.done || 0} · 待处理 ${totals.pending || 0} · 失败 ${totals.failed || 0}` +
+        (totals.stale ? ` · 索引过期 ${totals.stale}` : '');
     }
 
     if (!data.caption_provider_id) {
       el('semantic-status').textContent =
-        '未配置视觉模型：请先在 AstrBot 的模型设置里指定图片描述模型。';
+        '未配置语义/视觉模型：点击「模型配置」指定宿主模型或 OpenAI 兼容接口。';
     } else if (!data.task || !data.task.running) {
+      const semMode = data.semantic_mode || 'auto';
+      const semLabel = semMode === 'custom'
+        ? `自定义语义模型 ${data.semantic_model || data.caption_provider_id}`
+        : semMode === 'provider'
+          ? `指定语义模型 ${data.caption_provider_id}`
+          : data.caption_provider_id === 'local-bm25'
+            ? '本地 BM25 模式'
+            : `视觉模型 ${data.caption_provider_id}`;
+      const staleHint = totals.stale ? `（有 ${totals.stale} 条旧模型索引建议全部重做）` : '';
       el('semantic-status').textContent =
-        `视觉模型 ${data.caption_provider_id} · 共 ${totals.total || 0} 张，` +
-        `待处理 ${totals.pending || 0} 张，失败 ${totals.failed || 0} 张。`;
+        `${semLabel} · 共 ${totals.total || 0} 张，` +
+        `待处理 ${totals.pending || 0} 张，失败 ${totals.failed || 0} 张。${staleHint}`;
     }
     renderTask(data.task);
     if (data.task && data.task.running) startTaskPolling();
+  }
+
+  // ------------------------------------------------------------------ //
+  // 模型配置弹窗（向量模型 + 语义模型）
+  // ------------------------------------------------------------------ //
+  const modelConfigState = {
+    capabilities: null,
+    config: null,
+    busy: false,
+  };
+
+  function setModelTestOutput(elemId, text, kind) {
+    const node = el(elemId);
+    if (!node) return;
+    node.textContent = text || '';
+    node.className = 'mc-test-result ' + (kind || 'muted');
+  }
+
+  function fillModeOptions(selectEl, supportsHost, isEmbedding) {
+    if (!selectEl) return;
+    selectEl.innerHTML = '';
+    const opts = supportsHost
+      ? [
+          { value: 'auto', label: isEmbedding ? '跟随 AstrBot 默认向量模型' : '跟随 AstrBot 默认视觉/对话模型' },
+          { value: 'provider', label: isEmbedding ? '指定 AstrBot 已配置的向量 Provider' : '指定 AstrBot 已配置的模型 Provider' },
+          { value: 'custom', label: '自定义 OpenAI 兼容接口' },
+        ]
+      : [
+          { value: 'auto', label: isEmbedding ? '本地内置 BM25 词法索引（免模型）' : '本地免模型模式（仅索引文本/标签）' },
+          { value: 'custom', label: '自定义 OpenAI 兼容接口' },
+        ];
+    opts.forEach((opt) => {
+      const node = document.createElement('option');
+      node.value = opt.value;
+      node.textContent = opt.label;
+      selectEl.appendChild(node);
+    });
+  }
+
+  function fillProviderOptions(selectEl, providers, selectedId, emptyText) {
+    if (!selectEl) return;
+    selectEl.innerHTML = '';
+    const placeholder = document.createElement('option');
+    placeholder.value = '';
+    placeholder.textContent = providers.length ? '请选择 Provider…' : emptyText;
+    selectEl.appendChild(placeholder);
+    const ids = new Set();
+    providers.forEach((item) => {
+      const id = String(item.id || '');
+      if (!id) return;
+      ids.add(id);
+      const opt = document.createElement('option');
+      opt.value = id;
+      opt.textContent = item.label || id;
+      selectEl.appendChild(opt);
+    });
+    if (selectedId && !ids.has(selectedId)) {
+      const missing = document.createElement('option');
+      missing.value = selectedId;
+      missing.textContent = `${selectedId}（当前未找到）`;
+      selectEl.appendChild(missing);
+    }
+    selectEl.value = selectedId || '';
+  }
+
+  function syncModelConfigVisibility() {
+    const caps = modelConfigState.capabilities || {};
+    const supportsHost = Boolean(caps.supports_host_provider);
+
+    const embMode = (el('mc-emb-mode') && el('mc-emb-mode').value) || 'auto';
+    if (el('mc-emb-provider-wrap')) {
+      el('mc-emb-provider-wrap').classList.toggle('hidden', !supportsHost || embMode !== 'provider');
+    }
+    if (el('mc-emb-custom-wrap')) {
+      el('mc-emb-custom-wrap').classList.toggle('hidden', embMode !== 'custom');
+    }
+    if (el('mc-emb-badge')) {
+      el('mc-emb-badge').textContent = embMode === 'custom' ? 'CUSTOM' : embMode === 'provider' ? 'PROVIDER' : 'AUTO';
+      el('mc-emb-badge').className = 'badge ' + (embMode === 'custom' ? 'ok' : 'muted');
+    }
+
+    const semMode = (el('mc-sem-mode') && el('mc-sem-mode').value) || 'auto';
+    if (el('mc-sem-provider-wrap')) {
+      el('mc-sem-provider-wrap').classList.toggle('hidden', !supportsHost || semMode !== 'provider');
+    }
+    if (el('mc-sem-custom-wrap')) {
+      el('mc-sem-custom-wrap').classList.toggle('hidden', semMode !== 'custom');
+    }
+    if (el('mc-sem-badge')) {
+      el('mc-sem-badge').textContent = semMode === 'custom' ? 'CUSTOM' : semMode === 'provider' ? 'PROVIDER' : 'AUTO';
+      el('mc-sem-badge').className = 'badge ' + (semMode === 'custom' ? 'ok' : 'muted');
+    }
+  }
+
+  function populateModelConfigModal(config, caps) {
+    modelConfigState.config = config || {};
+    modelConfigState.capabilities = caps || {};
+    const supportsHost = Boolean(caps && caps.supports_host_provider);
+    const emb = (config && config.embedding) || {};
+    const sem = (config && config.semantic) || {};
+
+    fillModeOptions(el('mc-emb-mode'), supportsHost, true);
+    fillModeOptions(el('mc-sem-mode'), supportsHost, false);
+    fillProviderOptions(
+      el('mc-emb-provider'),
+      (caps && caps.embedding_providers) || [],
+      emb.provider_id || '',
+      '宿主未配置向量 Provider'
+    );
+    fillProviderOptions(
+      el('mc-sem-provider'),
+      (caps && caps.semantic_providers) || [],
+      sem.provider_id || '',
+      '宿主未配置模型 Provider'
+    );
+
+    const embModeVal = !supportsHost && emb.mode === 'provider' ? 'auto' : (emb.mode || 'auto');
+    const semModeVal = !supportsHost && sem.mode === 'provider' ? 'auto' : (sem.mode || 'auto');
+    el('mc-emb-mode').value = embModeVal;
+    el('mc-sem-mode').value = semModeVal;
+
+    el('mc-emb-base-url').value = emb.base_url || '';
+    el('mc-emb-api-key').value = '';
+    el('mc-emb-clear-key').checked = false;
+    el('mc-emb-key-hint').textContent = emb.has_api_key
+      ? `已保存 Key：${emb.api_key_masked || '****'}`
+      : '未设置 Key';
+    el('mc-emb-model').value = emb.model || '';
+    el('mc-emb-dim').value = String(emb.dimension || 0);
+    el('mc-emb-timeout').value = String(emb.timeout || 45);
+
+    el('mc-sem-base-url').value = sem.base_url || '';
+    el('mc-sem-api-key').value = '';
+    el('mc-sem-clear-key').checked = false;
+    el('mc-sem-key-hint').textContent = sem.has_api_key
+      ? `已保存 Key：${sem.api_key_masked || '****'}`
+      : '未设置 Key';
+    el('mc-sem-model').value = sem.model || '';
+    el('mc-sem-timeout').value = String(sem.timeout || 60);
+
+    setModelTestOutput('mc-emb-test-result', '', 'muted');
+    setModelTestOutput('mc-sem-test-result', '', 'muted');
+    syncModelConfigVisibility();
+  }
+
+  function collectModelConfigDraft() {
+    const embDraft = {
+      mode: (el('mc-emb-mode').value || 'auto').trim(),
+      provider_id: (el('mc-emb-provider').value || '').trim(),
+      base_url: (el('mc-emb-base-url').value || '').trim(),
+      model: (el('mc-emb-model').value || '').trim(),
+      dimension: Math.max(0, Number(el('mc-emb-dim').value || 0) || 0),
+      timeout: Math.max(5, Math.min(180, Number(el('mc-emb-timeout').value || 45) || 45)),
+      clear_api_key: Boolean(el('mc-emb-clear-key').checked),
+    };
+    const embKey = (el('mc-emb-api-key').value || '').trim();
+    if (embKey) embDraft.api_key = embKey;
+
+    const semDraft = {
+      mode: (el('mc-sem-mode').value || 'auto').trim(),
+      provider_id: (el('mc-sem-provider').value || '').trim(),
+      base_url: (el('mc-sem-base-url').value || '').trim(),
+      model: (el('mc-sem-model').value || '').trim(),
+      timeout: Math.max(10, Math.min(300, Number(el('mc-sem-timeout').value || 60) || 60)),
+      clear_api_key: Boolean(el('mc-sem-clear-key').checked),
+    };
+    const semKey = (el('mc-sem-api-key').value || '').trim();
+    if (semKey) semDraft.api_key = semKey;
+
+    return { embedding: embDraft, semantic: semDraft };
+  }
+
+  function setModelConfigBusy(busy) {
+    modelConfigState.busy = Boolean(busy);
+    ['mc-save', 'btn-mc-test-emb', 'btn-mc-test-sem', 'btn-mc-test-all'].forEach((id) => {
+      const btn = el(id);
+      if (btn) btn.disabled = modelConfigState.busy;
+    });
+  }
+
+  async function openModelConfig() {
+    const modal = el('model-config-modal');
+    if (!modal) return;
+    modal.classList.remove('hidden');
+    setModelConfigBusy(true);
+    try {
+      const data = await apiGet(EP.semanticModels);
+      populateModelConfigModal(data.config || {}, data.capabilities || {});
+    } catch (error) {
+      toast('读取模型配置失败：' + (error && error.message ? error.message : error));
+      closeModelConfig();
+    } finally {
+      setModelConfigBusy(false);
+    }
+  }
+
+  function closeModelConfig() {
+    const modal = el('model-config-modal');
+    if (modal) modal.classList.add('hidden');
+  }
+
+  async function testModelConfig(target) {
+    if (modelConfigState.busy) return;
+    const draft = collectModelConfigDraft();
+    setModelConfigBusy(true);
+    if (target === 'embedding' || target === 'both') {
+      setModelTestOutput('mc-emb-test-result', '正在测试向量连接…', 'muted');
+    }
+    if (target === 'semantic' || target === 'both') {
+      setModelTestOutput('mc-sem-test-result', '正在测试语义模型连接…', 'muted');
+    }
+    try {
+      const res = await apiPost(EP.semanticModelsTest, { target, config: draft });
+      if (res.embedding) {
+        if (res.embedding.ok) {
+          const dimPart = res.embedding.dimension ? `${res.embedding.dimension} 维` : (res.embedding.note || '就绪');
+          setModelTestOutput(
+            'mc-emb-test-result',
+            `✓ 连接成功 · ${res.embedding.model || res.embedding.id} (${dimPart}) · ${res.embedding.latency_ms}ms`,
+            'ok'
+          );
+        } else {
+          setModelTestOutput(
+            'mc-emb-test-result',
+            `✗ 失败：${res.embedding.error || '未知错误'}`,
+            'err'
+          );
+        }
+      }
+      if (res.semantic) {
+        if (res.semantic.ok) {
+          const preview = res.semantic.preview ? ` · 回复「${res.semantic.preview}」` : '';
+          setModelTestOutput(
+            'mc-sem-test-result',
+            `✓ 连接成功 · ${res.semantic.model || res.semantic.id}${preview} · ${res.semantic.latency_ms}ms`,
+            'ok'
+          );
+        } else {
+          setModelTestOutput(
+            'mc-sem-test-result',
+            `✗ 失败：${res.semantic.error || '未知错误'}`,
+            'err'
+          );
+        }
+      }
+    } catch (error) {
+      const msg = error && error.message ? error.message : String(error);
+      if (target === 'embedding' || target === 'both') setModelTestOutput('mc-emb-test-result', `✗ ${msg}`, 'err');
+      if (target === 'semantic' || target === 'both') setModelTestOutput('mc-sem-test-result', `✗ ${msg}`, 'err');
+    } finally {
+      setModelConfigBusy(false);
+    }
+  }
+
+  async function saveModelConfig() {
+    if (modelConfigState.busy) return;
+    const draft = collectModelConfigDraft();
+    setModelConfigBusy(true);
+    try {
+      const data = await apiPost(EP.semanticModels, { config: draft });
+      if (data.status) {
+        state.semantic = data.status;
+        renderSemanticStatus();
+      } else {
+        await loadSemanticStatus();
+      }
+      toast('模型配置已保存并立即生效');
+      closeModelConfig();
+    } catch (error) {
+      toast('保存失败：' + (error && error.message ? error.message : error));
+    } finally {
+      setModelConfigBusy(false);
+    }
   }
 
   function renderTask(task) {
@@ -5871,6 +6166,22 @@
     el('btn-semantic-run').addEventListener('click', runSemantic);
     el('btn-semantic-cancel').addEventListener('click', cancelSemantic);
     el('btn-semantic-reset').addEventListener('click', resetSemantic);
+    if (el('btn-model-config')) {
+      el('btn-model-config').addEventListener('click', openModelConfig);
+    }
+    if (el('mc-close')) el('mc-close').addEventListener('click', closeModelConfig);
+    if (el('mc-cancel')) el('mc-cancel').addEventListener('click', closeModelConfig);
+    if (el('mc-save')) el('mc-save').addEventListener('click', saveModelConfig);
+    if (el('btn-mc-test-emb')) el('btn-mc-test-emb').addEventListener('click', () => testModelConfig('embedding'));
+    if (el('btn-mc-test-sem')) el('btn-mc-test-sem').addEventListener('click', () => testModelConfig('semantic'));
+    if (el('btn-mc-test-all')) el('btn-mc-test-all').addEventListener('click', () => testModelConfig('both'));
+    if (el('mc-emb-mode')) el('mc-emb-mode').addEventListener('change', syncModelConfigVisibility);
+    if (el('mc-sem-mode')) el('mc-sem-mode').addEventListener('change', syncModelConfigVisibility);
+    if (el('model-config-modal')) {
+      el('model-config-modal').addEventListener('click', (event) => {
+        if (event.target === el('model-config-modal')) closeModelConfig();
+      });
+    }
     el('semantic-mode').addEventListener('change', async () => {
       applySemanticMode();
       state.page = 1;
@@ -6069,6 +6380,11 @@
 
     document.addEventListener('keydown', (event) => {
       if (event.key === 'Escape') {
+        const mcModal = el('model-config-modal');
+        if (mcModal && !mcModal.classList.contains('hidden')) {
+          closeModelConfig();
+          return;
+        }
         if (state.assign.open) {
           closeAssign();
           return;

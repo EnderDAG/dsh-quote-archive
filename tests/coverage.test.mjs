@@ -338,6 +338,7 @@ const GET_PARAMS = {
   'GET images/batch': { group_id: G1, names: 'a.png,c.png' },
   'GET settings': { group_id: G1 },
   'GET semantic/status': { group_id: G1 },
+  'GET semantic/models': {},
   'GET semantic/progress': { group_id: G1 },
   'GET sent': { group_id: G1 },
   'GET temp_pool': { group_id: G1 },
@@ -366,6 +367,8 @@ const GET_PARAMS = {
 
 const POST_BODIES = {
   'POST settings': { group_id: G1, mode: 1, coldown: 60 },
+  'POST semantic/models': { config: { embedding: { mode: 'auto' }, semantic: { mode: 'auto' } } },
+  'POST semantic/models/test': { target: 'both', config: { embedding: { mode: 'auto' }, semantic: { mode: 'auto' } } },
   'POST semantic/run': { group_id: G1, scope: 'pending' },
   'POST semantic/reset': { group_id: G1, confirm: true },
   'POST identity/merge': { user_ids: ['20001', '20002'] },
