@@ -595,14 +595,14 @@ function buildQuoteTool(context) {
             return { action, ok: true, quote };
           }
           case 'search': {
-            const quotes = store.searchQuotes({
+            const quotes = (typeof store.hybridSearchQuotes === 'function' ? store.hybridSearchQuotes : store.searchQuotes)({
               query: readString(args?.query),
               group: readString(args?.group),
               speaker: readString(args?.speaker),
               tag: readString(args?.tag),
               limit: readNumber(args?.limit),
             });
-            return { action, ok: true, quotes, total: quotes.length };
+            return { action, ok: true, quotes, total: quotes.length, hybrid: true };
           }
           case 'list': {
             const quotes = store.listQuotes({
